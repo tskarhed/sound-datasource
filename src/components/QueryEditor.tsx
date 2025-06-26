@@ -1,5 +1,5 @@
-import React, { ChangeEvent } from 'react';
-import { InlineField, Input, Stack } from '@grafana/ui';
+import React, { ChangeEvent, useEffect, useState } from 'react';
+import { Combobox, InlineField, Input, Stack } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
 import { MyDataSourceOptions, MyQuery } from '../types';
@@ -7,20 +7,50 @@ import { MyDataSourceOptions, MyQuery } from '../types';
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
 export function QueryEditor({ query, onChange, onRunQuery }: Props) {
+  const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
+
+  // Trigger initial query when component mounts
+  useEffect(() => {
+    console.log('QueryEditor mounted, triggering initial query');
+    onRunQuery();
+  }, [onRunQuery]);
+
+  // Request MIDI access
+  useEffect(() => {
+    navigator.requestMIDIAccess().then((access) => {
+      const inputs = access.inputs.values();
+
+      setMidiInputs(Array.from(inputs));
+    });
+  }, []);
+
   const onQueryTextChange = (event: ChangeEvent<HTMLInputElement>) => {
     onChange({ ...query, queryText: event.target.value });
   };
 
   const onConstantChange = (event: ChangeEvent<HTMLInputElement>) => {
-    onChange({ ...query, constant: parseFloat(event.target.value) });
+    const newConstant = parseFloat(event.target.value);
+    console.log('Constant changed to:', newConstant);
+    onChange({ ...query, constant: newConstant });
     // executes the query
     onRunQuery();
   };
 
-  const { queryText, constant } = query;
+  const { queryText, constant, midiInput } = query;
 
   return (
     <Stack gap={0}>
+      <InlineField label="MIDI Inputs">
+        <Combobox
+          placeholder="Select MIDI Input"
+          options={midiInputs.map((input) => ({ label: input.name || input.id, value: input.id }))}
+          onChange={(value) => {
+            onChange({ ...query, midiInput: midiInputs.find((input) => input.id === value.value) });
+            onRunQuery();
+          }}
+          value={midiInput?.id || ''}
+        />
+      </InlineField>
       <InlineField label="Constant">
         <Input
           id="query-editor-constant"
