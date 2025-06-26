@@ -10,8 +10,8 @@ import {
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
-import { merge, Observable, Subject, map, filter } from 'rxjs';
-import * as Tone from "tone";
+import { merge, Observable, Subject, map, filter, interval } from 'rxjs';
+import * as Tone from 'tone';
 
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
@@ -41,7 +41,6 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       const circularDataFrame = new CircularDataFrame({
         capacity: 1000,
       });
-
       // Set the name for the dataframe
       circularDataFrame.name = target.midiInput?.name || `Target ${index + 1}`;
 
@@ -71,22 +70,39 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
           // Transform MIDI messages into DataQueryResponse
           map((event) => {
             if (!event.data || event.data[2] === 0) {
-              return null;
+              // publish null data points to keep the chart alive
+              dataFrame.add({
+                Time: Date.now(),
+                Value: null,
+              });
+            } else {
+              // Add data to the dataframe
+              dataFrame.add({
+                Time: Date.now(),
+                Value: event.data[1],
+              });
             }
-
-            // Add data to the dataframe
-            dataFrame.add({
-              Time: Date.now(),
-              Value: event.data[1],
-            });
 
             // Return DataQueryResponse with all dataframes
             return {
-              data: targetDataFrames.map(({ dataFrame: df }) => df),
+              data: [dataFrame],
               state: LoadingState.Streaming,
             };
-          }),
-          filter((response) => response !== null)
+          })
+        );
+      }),
+      ...targetDataFrames.map(({ dataFrame }) => {
+        return interval(500).pipe(
+          map(() => {
+            dataFrame.add({
+              Time: Date.now(),
+              Value: null,
+            });
+            return {
+              data: [dataFrame],
+              state: LoadingState.Streaming,
+            };
+          })
         );
       })
     );
@@ -94,14 +110,14 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
   handleMidiMessage(event: MIDIMessageEvent) {
     console.log(event);
-    
+
     if (!event.data || event.data.length < 3) {
       return;
     }
 
     const [status, note, velocity] = event.data;
-    const messageType = status & 0xF0; // Get the message type (upper 4 bits)
-    
+    const messageType = status & 0xf0; // Get the message type (upper 4 bits)
+
     // Handle Note On (0x90) and Note Off (0x80) messages
     if (messageType === 0x90 || messageType === 0x80) {
       const isNoteOn = messageType === 0x90;
@@ -119,7 +135,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   /**
    * Checks whether we can connect to the API.
    */
-  
+
   async testDatasource() {
     // Test the piano by playing a chord
     if (this.piano) {
@@ -127,11 +143,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         if (Tone.context.state !== 'running') {
           await Tone.start();
         }
-        
+
         // Wait for samples to load and play a test chord
         await Tone.loaded();
-        this.piano.triggerAttackRelease(["C4", "E4", "G4"], "2n");
-        
+        this.piano.triggerAttackRelease(['C4', 'E4', 'G4'], '2n');
+
         return {
           status: 'success',
           message: 'MIDI datasource connected successfully! Piano test chord played.',
@@ -144,7 +160,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         };
       }
     }
-    
+
     return {
       status: 'success',
       message: 'MIDI datasource connected successfully!',
@@ -157,39 +173,39 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private initializePiano() {
     this.piano = new Tone.Sampler({
       urls: {
-        A0: "A0.mp3",
-        C1: "C1.mp3",
-        "D#1": "Ds1.mp3",
-        "F#1": "Fs1.mp3",
-        A1: "A1.mp3",
-        C2: "C2.mp3",
-        "D#2": "Ds2.mp3",
-        "F#2": "Fs2.mp3",
-        A2: "A2.mp3",
-        C3: "C3.mp3",
-        "D#3": "Ds3.mp3",
-        "F#3": "Fs3.mp3",
-        A3: "A3.mp3",
-        C4: "C4.mp3",
-        "D#4": "Ds4.mp3",
-        "F#4": "Fs4.mp3",
-        A4: "A4.mp3",
-        C5: "C5.mp3",
-        "D#5": "Ds5.mp3",
-        "F#5": "Fs5.mp3",
-        A5: "A5.mp3",
-        C6: "C6.mp3",
-        "D#6": "Ds6.mp3",
-        "F#6": "Fs6.mp3",
-        A6: "A6.mp3",
-        C7: "C7.mp3",
-        "D#7": "Ds7.mp3",
-        "F#7": "Fs7.mp3",
-        A7: "A7.mp3",
-        C8: "C8.mp3",
+        A0: 'A0.mp3',
+        C1: 'C1.mp3',
+        'D#1': 'Ds1.mp3',
+        'F#1': 'Fs1.mp3',
+        A1: 'A1.mp3',
+        C2: 'C2.mp3',
+        'D#2': 'Ds2.mp3',
+        'F#2': 'Fs2.mp3',
+        A2: 'A2.mp3',
+        C3: 'C3.mp3',
+        'D#3': 'Ds3.mp3',
+        'F#3': 'Fs3.mp3',
+        A3: 'A3.mp3',
+        C4: 'C4.mp3',
+        'D#4': 'Ds4.mp3',
+        'F#4': 'Fs4.mp3',
+        A4: 'A4.mp3',
+        C5: 'C5.mp3',
+        'D#5': 'Ds5.mp3',
+        'F#5': 'Fs5.mp3',
+        A5: 'A5.mp3',
+        C6: 'C6.mp3',
+        'D#6': 'Ds6.mp3',
+        'F#6': 'Fs6.mp3',
+        A6: 'A6.mp3',
+        C7: 'C7.mp3',
+        'D#7': 'Ds7.mp3',
+        'F#7': 'Fs7.mp3',
+        A7: 'A7.mp3',
+        C8: 'C8.mp3',
       },
       release: 1,
-      baseUrl: "https://tonejs.github.io/audio/salamander/",
+      baseUrl: 'https://tonejs.github.io/audio/salamander/',
     }).toDestination();
   }
 
