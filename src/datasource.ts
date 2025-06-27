@@ -10,7 +10,7 @@ import {
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
-import { merge, Observable, Subject, map } from 'rxjs';
+import { merge, Observable, Subject, map, startWith } from 'rxjs';
 import * as Tone from 'tone';
 
 interface PolyphonicDataFields {
@@ -102,6 +102,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
           })
         );
       })
+    ).pipe(
+      startWith({
+        data: [targetDataFrames[0].dataFrame],
+        state: LoadingState.Streaming,
+      })
     );
   }
 
@@ -123,23 +128,23 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     }
 
     const [status, note, velocity] = event.data;
-    const messageType = status & 0xF0;
+    const messageType = status & 0xf0;
     const drumMode = target?.drumMode || false;
-    
+
     // AGGRESSIVE DEBUGGING - let's see exactly what the OP-1 is sending
     console.warn(`RAW MIDI DATA: status=${status}, note=${note}, velocity=${velocity}`);
     console.warn(`MESSAGE TYPE: ${messageType.toString(16)} (0x90=noteOn, 0x80=noteOff)`);
-    
+
     // Force logging to always appear
     (window as any).midiDebug = (window as any).midiDebug || [];
     (window as any).midiDebug.push(`Raw: status=${status}, note=${note}, vel=${velocity}, drumMode=${drumMode}`);
-    
+
     // Also log to console aggressively
     console.warn(`MIDI: Note=${note}, Velocity=${velocity}, DrumMode=${drumMode}`);
-    
+
     if (messageType === 0x90 || messageType === 0x80) {
       const isNoteOn = messageType === 0x90;
-      
+
       if (drumMode) {
         console.warn(`DRUM MODE: isNoteOn=${isNoteOn}, velocity=${velocity}`);
         // Drum mode: only trigger on note-on with velocity
@@ -226,23 +231,23 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     this.drumkit = new Tone.Sampler({
       urls: {
         // C2 octave mapping (MIDI 48-59) - fixed octave, no shifting
-        "C2": "hs_kick.wav",       // MIDI note 48 - Kick Drum
-        "C#2": "hs_kick2.wav",     // MIDI note 49 - Kick variation
-        "D2": "hs_snare.wav",      // MIDI note 50 - Snare Drum
-        "D#2": "hs_clap.wav",      // MIDI note 51 - Hand Clap
-        "E2": "hs_hat.wav",        // MIDI note 52 - Closed Hi-Hat
-        "F2": "hs_ohat.wav",       // MIDI note 53 - Open Hi-Hat
-        "F#2": "hs_crash.wav",     // MIDI note 54 - Crash Cymbal
-        "G2": "hs_perc.wav",       // MIDI note 55 - Percussion/Tambourine
+        C2: 'hs_kick.wav', // MIDI note 48 - Kick Drum
+        'C#2': 'hs_kick2.wav', // MIDI note 49 - Kick variation
+        D2: 'hs_snare.wav', // MIDI note 50 - Snare Drum
+        'D#2': 'hs_clap.wav', // MIDI note 51 - Hand Clap
+        E2: 'hs_hat.wav', // MIDI note 52 - Closed Hi-Hat
+        F2: 'hs_ohat.wav', // MIDI note 53 - Open Hi-Hat
+        'F#2': 'hs_crash.wav', // MIDI note 54 - Crash Cymbal
+        G2: 'hs_perc.wav', // MIDI note 55 - Percussion/Tambourine
         // Fill remaining keys with variations
-        "G#2": "hs_kick.wav",      // MIDI note 56 - Kick (repeat)
-        "A2": "hs_snare.wav",      // MIDI note 57 - Snare (repeat)
-        "A#2": "hs_hat.wav",       // MIDI note 58 - Hat (repeat)
-        "B2": "hs_crash.wav",      // MIDI note 59 - Crash (repeat)
+        'G#2': 'hs_kick.wav', // MIDI note 56 - Kick (repeat)
+        A2: 'hs_snare.wav', // MIDI note 57 - Snare (repeat)
+        'A#2': 'hs_hat.wav', // MIDI note 58 - Hat (repeat)
+        B2: 'hs_crash.wav', // MIDI note 59 - Crash (repeat)
       },
       attack: 0,
       release: 0.3,
-      baseUrl: "https://raw.githubusercontent.com/mxfng/drumhaus/main/public/samples/5/",
+      baseUrl: 'https://raw.githubusercontent.com/mxfng/drumhaus/main/public/samples/5/',
     }).toDestination();
   }
 
@@ -264,7 +269,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private mapPianoToDrum(pianoNote: number): number {
     // Get the note within an octave (0-11)
     const noteInOctave = pianoNote % 12;
-    
+
     // Map to C2 octave (MIDI 48-59) - FIXED OCTAVE
     // C2=48, C#2=49, D2=50, D#2=51, E2=52, F2=53, F#2=54, G2=55, G#2=56, A2=57, A#2=58, B2=59
     return 48 + noteInOctave;
@@ -305,7 +310,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private async playDrumSound(midiNote: number, velocity: number) {
     console.warn(`playDrumSound called: midiNote=${midiNote}, velocity=${velocity}`);
     console.warn(`drumkit exists:`, !!this.drumkit);
-    
+
     if (!this.drumkit || velocity === 0) {
       console.warn(`Exiting: drumkit=${!!this.drumkit}, velocity=${velocity}`);
       return;
@@ -327,18 +332,18 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
     const noteName = this.midiNoteToNoteName(midiNote);
     const normalizedVelocity = velocity / 127;
-    
+
     console.warn(`Trying to play: ${noteName} with velocity ${normalizedVelocity}`);
 
     try {
       await Tone.loaded(); // Make sure samples are loaded
-      this.drumkit.triggerAttackRelease(noteName, "8n", undefined, normalizedVelocity);
+      this.drumkit.triggerAttackRelease(noteName, '8n', undefined, normalizedVelocity);
       console.warn(`SUCCESS: Played ${noteName}`);
     } catch (error) {
       console.warn(`FAILED to play ${noteName}:`, error);
       // Fallback to kick drum
       try {
-        this.drumkit.triggerAttackRelease("C1", "8n", undefined, normalizedVelocity);
+        this.drumkit.triggerAttackRelease('C1', '8n', undefined, normalizedVelocity);
         console.warn(`FALLBACK: Played C1 kick`);
       } catch (fallbackError) {
         console.warn(`FALLBACK FAILED:`, fallbackError);
