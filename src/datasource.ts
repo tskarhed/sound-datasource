@@ -10,8 +10,16 @@ import {
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
-import { merge, Observable, Subject, map, filter } from 'rxjs';
-import * as Tone from "tone";
+import { merge, Observable, Subject, map } from 'rxjs';
+import * as Tone from 'tone';
+
+interface PolyphonicDataFields {
+  time: number;
+  [key: string]: number | null;
+}
+
+const MIDI_FIELDS_START_INDEX = 21; // A0
+const MIDI_FIELDS_END_INDEX = 108; // C8
 
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
@@ -43,22 +51,30 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       const circularDataFrame = new CircularDataFrame({
         capacity: 1000,
       });
-
       // Set the name for the dataframe
       circularDataFrame.name = target.midiInput?.name || `Target ${index + 1}`;
 
       // Subscribe to MIDI updates
       if (target.midiInput) {
+        console.log('Setting midi input listener');
         const midiInput = target.midiInput;
         midiInput.onmidimessage = (event) => {
+          console.log('MIDI message received', event);
           this.handleMidiMessage(event, target); // Pass the target to access drumMode
           midiMessageStream.next(event);
         };
       }
 
       // Add fields to the dataframe
-      circularDataFrame.addField({ name: 'Time', type: FieldType.time, config: {} });
-      circularDataFrame.addField({ name: 'Value', type: FieldType.number });
+      circularDataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+
+      for (
+        let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
+        i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
+        i--
+      ) {
+        circularDataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
+      }
 
       return {
         dataFrame: circularDataFrame,
@@ -72,29 +88,36 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         return midiMessageStream.pipe(
           // Transform MIDI messages into DataQueryResponse
           map((event) => {
-            if (!event.data || event.data[2] === 0) {
-              return null;
-            }
-
             // Add data to the dataframe
-            dataFrame.add({
-              Time: Date.now(),
-              Value: event.data[1],
-            });
+            // Get the note name from the event
+            // Add a null value to the dataframe
+
+            this.addPolyphonicFields(dataFrame, event);
 
             // Return DataQueryResponse with all dataframes
             return {
-              data: targetDataFrames.map(({ dataFrame: df }) => df),
+              data: [dataFrame],
               state: LoadingState.Streaming,
             };
-          }),
-          filter((response) => response !== null)
+          })
         );
       })
     );
   }
 
+  private addPolyphonicFields(dataFrame: CircularDataFrame<PolyphonicDataFields>, midiMessage: MIDIMessageEvent) {
+    if (!midiMessage.data) {
+      dataFrame.add({ time: Date.now() });
+      return;
+    }
+    const [_status, note, velocity] = midiMessage.data;
+    const noteName = this.midiNoteToNoteName(note);
+    dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
+  }
+
   handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery) {
+    console.log(event);
+
     if (!event.data || event.data.length < 3) {
       return;
     }
@@ -145,7 +168,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   /**
    * Checks whether we can connect to the API.
    */
-  
+
   async testDatasource() {
     return {
       status: 'success',
@@ -159,39 +182,39 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private initializePiano() {
     this.piano = new Tone.Sampler({
       urls: {
-        A0: "A0.mp3",
-        C1: "C1.mp3",
-        "D#1": "Ds1.mp3",
-        "F#1": "Fs1.mp3",
-        A1: "A1.mp3",
-        C2: "C2.mp3",
-        "D#2": "Ds2.mp3",
-        "F#2": "Fs2.mp3",
-        A2: "A2.mp3",
-        C3: "C3.mp3",
-        "D#3": "Ds3.mp3",
-        "F#3": "Fs3.mp3",
-        A3: "A3.mp3",
-        C4: "C4.mp3",
-        "D#4": "Ds4.mp3",
-        "F#4": "Fs4.mp3",
-        A4: "A4.mp3",
-        C5: "C5.mp3",
-        "D#5": "Ds5.mp3",
-        "F#5": "Fs5.mp3",
-        A5: "A5.mp3",
-        C6: "C6.mp3",
-        "D#6": "Ds6.mp3",
-        "F#6": "Fs6.mp3",
-        A6: "A6.mp3",
-        C7: "C7.mp3",
-        "D#7": "Ds7.mp3",
-        "F#7": "Fs7.mp3",
-        A7: "A7.mp3",
-        C8: "C8.mp3",
+        A0: 'A0.mp3',
+        C1: 'C1.mp3',
+        'D#1': 'Ds1.mp3',
+        'F#1': 'Fs1.mp3',
+        A1: 'A1.mp3',
+        C2: 'C2.mp3',
+        'D#2': 'Ds2.mp3',
+        'F#2': 'Fs2.mp3',
+        A2: 'A2.mp3',
+        C3: 'C3.mp3',
+        'D#3': 'Ds3.mp3',
+        'F#3': 'Fs3.mp3',
+        A3: 'A3.mp3',
+        C4: 'C4.mp3',
+        'D#4': 'Ds4.mp3',
+        'F#4': 'Fs4.mp3',
+        A4: 'A4.mp3',
+        C5: 'C5.mp3',
+        'D#5': 'Ds5.mp3',
+        'F#5': 'Fs5.mp3',
+        A5: 'A5.mp3',
+        C6: 'C6.mp3',
+        'D#6': 'Ds6.mp3',
+        'F#6': 'Fs6.mp3',
+        A6: 'A6.mp3',
+        C7: 'C7.mp3',
+        'D#7': 'Ds7.mp3',
+        'F#7': 'Fs7.mp3',
+        A7: 'A7.mp3',
+        C8: 'C8.mp3',
       },
       release: 1,
-      baseUrl: "https://tonejs.github.io/audio/salamander/",
+      baseUrl: 'https://tonejs.github.io/audio/salamander/',
     }).toDestination();
   }
 

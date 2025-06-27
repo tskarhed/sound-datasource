@@ -1,29 +1,21 @@
 import { DataSourceJsonData } from '@grafana/data';
 import { DataQuery } from '@grafana/schema';
 
+// TODO: Check why DEFAULT_QUERY is not working, so we can remove the ?
 export interface MyQuery extends DataQuery {
-  queryText?: string;
-  constant: number;
   midiInput?: MIDIInput;
   midiChannel?: number;
   midiNote?: number;
   drumMode?: boolean; // Toggle between piano and drum sounds
+  // Needs typing to be [number, number], but it is not compatible with RangeSlider
+  fieldRange?: number[];
 }
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {
-  constant: 6.5,
   midiChannel: 0,
   drumMode: false, // Default to piano mode
+  fieldRange: [21, 108],
 };
-
-export interface DataPoint {
-  Time: number;
-  Value: number;
-}
-
-export interface DataSourceResponse {
-  datapoints: DataPoint[];
-}
 
 export interface MidiEvent {
   timestamp: number;
