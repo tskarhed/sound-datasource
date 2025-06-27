@@ -7,11 +7,20 @@ import {
   CircularDataFrame,
   LoadingState,
   FieldType,
+  StreamingDataFrame,
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
-import { merge, Observable, Subject, map, filter, interval } from 'rxjs';
+import { merge, Observable, Subject, map, interval } from 'rxjs';
 import * as Tone from 'tone';
+
+interface PolyphonicDataFields {
+  time: number;
+  [key: string]: number | null;
+}
+
+const MIDI_FIELDS_START_INDEX = 21; // A0
+const MIDI_FIELDS_END_INDEX = 108; // C8
 
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
@@ -54,8 +63,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       }
 
       // Add fields to the dataframe
-      circularDataFrame.addField({ name: 'Time', type: FieldType.time, config: {} });
-      circularDataFrame.addField({ name: 'Value', type: FieldType.number });
+      circularDataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+
+      for (let i = MIDI_FIELDS_START_INDEX; i <= MIDI_FIELDS_END_INDEX; i++) {
+        circularDataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
+      }
 
       return {
         dataFrame: circularDataFrame,
@@ -69,19 +81,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         return midiMessageStream.pipe(
           // Transform MIDI messages into DataQueryResponse
           map((event) => {
-            if (!event.data || event.data[2] === 0) {
-              // publish null data points to keep the chart alive
-              dataFrame.add({
-                Time: Date.now(),
-                Value: null,
-              });
-            } else {
-              // Add data to the dataframe
-              dataFrame.add({
-                Time: Date.now(),
-                Value: event.data[1],
-              });
-            }
+            // Add data to the dataframe
+            // Get the note name from the event
+            // Add a null value to the dataframe
+
+            this.addPolyphonicFields(dataFrame, event);
 
             // Return DataQueryResponse with all dataframes
             return {
@@ -92,11 +96,10 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         );
       }),
       ...targetDataFrames.map(({ dataFrame }) => {
-        return interval(500).pipe(
+        return interval(100).pipe(
           map(() => {
             dataFrame.add({
-              Time: Date.now(),
-              Value: null,
+              time: Date.now(),
             });
             return {
               data: [dataFrame],
@@ -106,6 +109,16 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         );
       })
     );
+  }
+
+  private addPolyphonicFields(dataFrame: CircularDataFrame<PolyphonicDataFields>, midiMessage: MIDIMessageEvent) {
+    if (!midiMessage.data) {
+      dataFrame.add({ time: Date.now() });
+      return;
+    }
+    const [_status, note, velocity] = midiMessage.data;
+    const noteName = this.midiNoteToNoteName(note);
+    dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
   }
 
   handleMidiMessage(event: MIDIMessageEvent) {
