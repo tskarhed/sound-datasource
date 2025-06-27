@@ -3,7 +3,8 @@ import { DataQuery } from '@grafana/schema';
 
 // TODO: Check why DEFAULT_QUERY is not working, so we can remove the ?
 export interface MyQuery extends DataQuery {
-  midiInput?: MIDIInput;
+  // MIDI input name
+  midiInput?: string;
   midiChannel?: number;
   midiNote?: number;
   drumMode?: boolean; // Toggle between piano and drum sounds

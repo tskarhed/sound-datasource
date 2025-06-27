@@ -51,19 +51,39 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       const circularDataFrame = new CircularDataFrame({
         capacity: 1000,
       });
-      // Set the name for the dataframe
-      circularDataFrame.name = target.midiInput?.name || `Target ${index + 1}`;
 
-      // Subscribe to MIDI updates
+      // Get the corresponding MIDI input object from the id
+      let midiInputObject: MIDIInput | undefined;
       if (target.midiInput) {
-        console.log('Setting midi input listener');
-        const midiInput = target.midiInput;
-        midiInput.onmidimessage = (event) => {
-          console.log('MIDI message received', event);
-          this.handleMidiMessage(event, target); // Pass the target to access drumMode
-          midiMessageStream.next(event);
-        };
+        navigator
+          .requestMIDIAccess()
+          .then((access) => {
+            const inputs = Array.from(access.inputs.values());
+            midiInputObject = inputs.find((input) => input.name === target.midiInput);
+            if (!midiInputObject) {
+              // Return error so query fails
+
+              throw new Error(`MIDI input with name ${target.midiInput} not found`);
+            }
+
+            midiInputObject.onmidimessage = (event) => {
+              console.log('MIDI message received', event);
+              this.handleMidiMessage(event, target); // Pass the target to access drumMode
+              midiMessageStream.next(event);
+            };
+          })
+          .catch((error) => {
+            console.error('Error initializing MIDI input', error);
+            return {
+              data: [],
+              state: LoadingState.Error,
+              error: error,
+            };
+          });
       }
+
+      // Set the name for the dataframe
+      circularDataFrame.name = midiInputObject?.name || `Target ${index + 1}`;
 
       // Add fields to the dataframe
       circularDataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
