@@ -7,7 +7,6 @@ import {
   CircularDataFrame,
   LoadingState,
   FieldType,
-  StreamingDataFrame,
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
@@ -55,8 +54,10 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
       // Subscribe to MIDI updates
       if (target.midiInput) {
+        console.log('Setting midi input listener');
         const midiInput = target.midiInput;
         midiInput.onmidimessage = (event) => {
+          console.log('MIDI message received', event);
           this.handleMidiMessage(event); // Keep here to play around for now
           midiMessageStream.next(event);
         };
@@ -65,7 +66,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       // Add fields to the dataframe
       circularDataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
 
-      for (let i = MIDI_FIELDS_START_INDEX; i <= MIDI_FIELDS_END_INDEX; i++) {
+      for (
+        let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
+        i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
+        i--
+      ) {
         circularDataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
       }
 
@@ -88,19 +93,6 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
             this.addPolyphonicFields(dataFrame, event);
 
             // Return DataQueryResponse with all dataframes
-            return {
-              data: [dataFrame],
-              state: LoadingState.Streaming,
-            };
-          })
-        );
-      }),
-      ...targetDataFrames.map(({ dataFrame }) => {
-        return interval(100).pipe(
-          map(() => {
-            dataFrame.add({
-              time: Date.now(),
-            });
             return {
               data: [dataFrame],
               state: LoadingState.Streaming,
