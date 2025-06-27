@@ -16,12 +16,14 @@ import * as Tone from "tone";
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
   private piano: Tone.Sampler | null = null;
+  private drumkit: Tone.Sampler | null = null;
   private isAudioInitialized = false;
 
   constructor(instanceSettings: DataSourceInstanceSettings<MyDataSourceOptions>) {
     super(instanceSettings);
     this.baseUrl = instanceSettings.url!;
     this.initializePiano();
+    this.initializeDrumkit();
   }
 
   getDefaultQuery(_: CoreApp): Partial<MyQuery> {
@@ -49,7 +51,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       if (target.midiInput) {
         const midiInput = target.midiInput;
         midiInput.onmidimessage = (event) => {
-          this.handleMidiMessage(event); // Keep here to play around for now
+          this.handleMidiMessage(event, target); // Pass the target to access drumMode
           midiMessageStream.next(event);
         };
       }
@@ -92,20 +94,44 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     );
   }
 
-  handleMidiMessage(event: MIDIMessageEvent) {
-    console.log(event);
-    
+  handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery) {
     if (!event.data || event.data.length < 3) {
       return;
     }
 
     const [status, note, velocity] = event.data;
-    const messageType = status & 0xF0; // Get the message type (upper 4 bits)
+    const messageType = status & 0xF0;
+    const drumMode = target?.drumMode || false;
     
-    // Handle Note On (0x90) and Note Off (0x80) messages
+    // AGGRESSIVE DEBUGGING - let's see exactly what the OP-1 is sending
+    console.warn(`RAW MIDI DATA: status=${status}, note=${note}, velocity=${velocity}`);
+    console.warn(`MESSAGE TYPE: ${messageType.toString(16)} (0x90=noteOn, 0x80=noteOff)`);
+    
+    // Force logging to always appear
+    (window as any).midiDebug = (window as any).midiDebug || [];
+    (window as any).midiDebug.push(`Raw: status=${status}, note=${note}, vel=${velocity}, drumMode=${drumMode}`);
+    
+    // Also log to console aggressively
+    console.warn(`MIDI: Note=${note}, Velocity=${velocity}, DrumMode=${drumMode}`);
+    
     if (messageType === 0x90 || messageType === 0x80) {
       const isNoteOn = messageType === 0x90;
-      this.playMidiNote(note, velocity, isNoteOn);
+      
+      if (drumMode) {
+        console.warn(`DRUM MODE: isNoteOn=${isNoteOn}, velocity=${velocity}`);
+        // Drum mode: only trigger on note-on with velocity
+        if (isNoteOn && velocity > 0) {
+          const originalNoteName = this.midiNoteToNoteName(note);
+          const drumNote = this.mapPianoToDrum(note);
+          const drumNoteName = this.midiNoteToNoteName(drumNote);
+          console.warn(`DRUM: Original ${note} (${originalNoteName}) -> Mapped ${drumNote} (${drumNoteName})`);
+          this.playDrumSound(drumNote, velocity);
+        }
+      } else {
+        console.warn(`PIANO MODE: Playing note ${note}`);
+        // Piano mode: handle both note-on and note-off, avoid drums entirely
+        this.playMidiNote(note, velocity, isNoteOn);
+      }
     }
   }
 
@@ -121,30 +147,6 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    */
   
   async testDatasource() {
-    // Test the piano by playing a chord
-    if (this.piano) {
-      try {
-        if (Tone.context.state !== 'running') {
-          await Tone.start();
-        }
-        
-        // Wait for samples to load and play a test chord
-        await Tone.loaded();
-        this.piano.triggerAttackRelease(["C4", "E4", "G4"], "2n");
-        
-        return {
-          status: 'success',
-          message: 'MIDI datasource connected successfully! Piano test chord played.',
-        };
-      } catch (error) {
-        console.error('Audio test failed:', error);
-        return {
-          status: 'success',
-          message: 'MIDI datasource connected (audio test failed - user interaction may be required)',
-        };
-      }
-    }
-    
     return {
       status: 'success',
       message: 'MIDI datasource connected successfully!',
@@ -194,13 +196,55 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   /**
+   * Initialize the drumkit using high-quality samples from drumhaus (set 5)
+   * Fixed C2 octave mapping: C2-B2 (MIDI 48-59)
+   */
+  private initializeDrumkit() {
+    this.drumkit = new Tone.Sampler({
+      urls: {
+        // C2 octave mapping (MIDI 48-59) - fixed octave, no shifting
+        "C2": "hs_kick.wav",       // MIDI note 48 - Kick Drum
+        "C#2": "hs_kick2.wav",     // MIDI note 49 - Kick variation
+        "D2": "hs_snare.wav",      // MIDI note 50 - Snare Drum
+        "D#2": "hs_clap.wav",      // MIDI note 51 - Hand Clap
+        "E2": "hs_hat.wav",        // MIDI note 52 - Closed Hi-Hat
+        "F2": "hs_ohat.wav",       // MIDI note 53 - Open Hi-Hat
+        "F#2": "hs_crash.wav",     // MIDI note 54 - Crash Cymbal
+        "G2": "hs_perc.wav",       // MIDI note 55 - Percussion/Tambourine
+        // Fill remaining keys with variations
+        "G#2": "hs_kick.wav",      // MIDI note 56 - Kick (repeat)
+        "A2": "hs_snare.wav",      // MIDI note 57 - Snare (repeat)
+        "A#2": "hs_hat.wav",       // MIDI note 58 - Hat (repeat)
+        "B2": "hs_crash.wav",      // MIDI note 59 - Crash (repeat)
+      },
+      attack: 0,
+      release: 0.3,
+      baseUrl: "https://raw.githubusercontent.com/mxfng/drumhaus/main/public/samples/5/",
+    }).toDestination();
+  }
+
+  /**
    * Convert MIDI note number to note name with octave
+   * MIDI note 60 = C4 (middle C), so MIDI note 48 = C2
    */
   private midiNoteToNoteName(midiNote: number): string {
     const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const octave = Math.floor(midiNote / 12) - 1;
+    const octave = Math.floor(midiNote / 12) - 2; // Fixed: -2 instead of -1
     const noteIndex = midiNote % 12;
     return noteNames[noteIndex] + octave;
+  }
+
+  /**
+   * Map any piano key to the C2 octave drum sounds (MIDI 48-59)
+   * Fixed mapping: all notes map to C2 octave based on note within octave
+   */
+  private mapPianoToDrum(pianoNote: number): number {
+    // Get the note within an octave (0-11)
+    const noteInOctave = pianoNote % 12;
+    
+    // Map to C2 octave (MIDI 48-59) - FIXED OCTAVE
+    // C2=48, C#2=49, D2=50, D#2=51, E2=52, F2=53, F#2=54, G2=55, G#2=56, A2=57, A#2=58, B2=59
+    return 48 + noteInOctave;
   }
 
   /**
@@ -208,11 +252,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    */
   private async playMidiNote(midiNote: number, velocity: number, isNoteOn: boolean) {
     if (!this.piano) {
-      console.warn('Piano sampler not initialized');
       return;
     }
 
-    // Initialize audio context on first interaction (required by browsers)
     if (!this.isAudioInitialized) {
       try {
         if (Tone.context.state !== 'running') {
@@ -220,20 +262,64 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         }
         this.isAudioInitialized = true;
       } catch (error) {
-        console.error('Failed to start audio context:', error);
         return;
       }
     }
 
     const noteName = this.midiNoteToNoteName(midiNote);
-    const normalizedVelocity = velocity / 127; // Convert MIDI velocity (0-127) to (0-1)
+    const normalizedVelocity = velocity / 127;
 
     if (isNoteOn && velocity > 0) {
-      // Note on with velocity
       this.piano.triggerAttack(noteName, undefined, normalizedVelocity);
     } else {
-      // Note off or note on with velocity 0
       this.piano.triggerRelease(noteName);
+    }
+  }
+
+  /**
+   * Play a drum sound using the sampled drum kit
+   */
+  private async playDrumSound(midiNote: number, velocity: number) {
+    console.warn(`playDrumSound called: midiNote=${midiNote}, velocity=${velocity}`);
+    console.warn(`drumkit exists:`, !!this.drumkit);
+    
+    if (!this.drumkit || velocity === 0) {
+      console.warn(`Exiting: drumkit=${!!this.drumkit}, velocity=${velocity}`);
+      return;
+    }
+
+    if (!this.isAudioInitialized) {
+      console.warn(`Initializing audio...`);
+      try {
+        if (Tone.context.state !== 'running') {
+          await Tone.start();
+        }
+        this.isAudioInitialized = true;
+        console.warn(`Audio initialized successfully`);
+      } catch (error) {
+        console.warn(`Audio init failed:`, error);
+        return;
+      }
+    }
+
+    const noteName = this.midiNoteToNoteName(midiNote);
+    const normalizedVelocity = velocity / 127;
+    
+    console.warn(`Trying to play: ${noteName} with velocity ${normalizedVelocity}`);
+
+    try {
+      await Tone.loaded(); // Make sure samples are loaded
+      this.drumkit.triggerAttackRelease(noteName, "8n", undefined, normalizedVelocity);
+      console.warn(`SUCCESS: Played ${noteName}`);
+    } catch (error) {
+      console.warn(`FAILED to play ${noteName}:`, error);
+      // Fallback to kick drum
+      try {
+        this.drumkit.triggerAttackRelease("C1", "8n", undefined, normalizedVelocity);
+        console.warn(`FALLBACK: Played C1 kick`);
+      } catch (fallbackError) {
+        console.warn(`FALLBACK FAILED:`, fallbackError);
+      }
     }
   }
 }

@@ -7,11 +7,13 @@ export interface MyQuery extends DataQuery {
   midiInput?: MIDIInput;
   midiChannel?: number;
   midiNote?: number;
+  drumMode?: boolean; // Toggle between piano and drum sounds
 }
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {
   constant: 6.5,
   midiChannel: 0,
+  drumMode: false, // Default to piano mode
 };
 
 export interface DataPoint {

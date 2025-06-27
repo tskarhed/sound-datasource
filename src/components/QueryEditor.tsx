@@ -1,5 +1,5 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
-import { Combobox, InlineField, Input, Stack } from '@grafana/ui';
+import { Combobox, InlineField, Input, Stack, Switch } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
 import { MyDataSourceOptions, MyQuery } from '../types';
@@ -36,7 +36,7 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
     onRunQuery();
   };
 
-  const { queryText, constant, midiInput } = query;
+  const { queryText, constant, midiInput, drumMode } = query;
 
   return (
     <Stack gap={0}>
@@ -49,6 +49,17 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
             onRunQuery();
           }}
           value={midiInput?.id || ''}
+        />
+      </InlineField>
+      <InlineField label="Drum Mode" tooltip="Toggle between piano and drum sounds">
+        <Switch
+          value={drumMode || false}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked;
+            console.log('Drum mode changed to:', checked);
+            onChange({ ...query, drumMode: checked });
+            onRunQuery();
+          }}
         />
       </InlineField>
       <InlineField label="Constant">
