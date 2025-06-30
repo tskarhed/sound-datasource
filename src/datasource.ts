@@ -151,33 +151,25 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     const messageType = status & 0xf0;
     const drumMode = target?.drumMode || false;
 
-    // AGGRESSIVE DEBUGGING - let's see exactly what the OP-1 is sending
-    console.warn(`RAW MIDI DATA: status=${status}, note=${note}, velocity=${velocity}`);
-    console.warn(`MESSAGE TYPE: ${messageType.toString(16)} (0x90=noteOn, 0x80=noteOff)`);
-
-    // Force logging to always appear
-    (window as any).midiDebug = (window as any).midiDebug || [];
-    (window as any).midiDebug.push(`Raw: status=${status}, note=${note}, vel=${velocity}, drumMode=${drumMode}`);
-
-    // Also log to console aggressively
+    // Basic debugging
     console.warn(`MIDI: Note=${note}, Velocity=${velocity}, DrumMode=${drumMode}`);
 
     if (messageType === 0x90 || messageType === 0x80) {
       const isNoteOn = messageType === 0x90;
 
       if (drumMode) {
-        console.warn(`DRUM MODE: isNoteOn=${isNoteOn}, velocity=${velocity}`);
         // Drum mode: only trigger on note-on with velocity
         if (isNoteOn && velocity > 0) {
-          const originalNoteName = this.midiNoteToNoteName(note);
-          const drumNote = this.mapPianoToDrum(note);
-          const drumNoteName = this.midiNoteToNoteName(drumNote);
-          console.warn(`DRUM: Original ${note} (${originalNoteName}) -> Mapped ${drumNote} (${drumNoteName})`);
+          // Check if this is already a drum note (MIDI 36-59) - use directly
+          // If it's a piano note (outside drum range) - map it to drums
+          const isDrumNote = note >= 36 && note <= 59;
+          const drumNote = isDrumNote ? note : this.mapPianoToDrum(note);
+          
+          console.warn(`🥁 INPUT: MIDI ${note} ${isDrumNote ? '(drum)' : '(piano)'} -> OUTPUT: MIDI ${drumNote}`);
           this.playDrumSound(drumNote, velocity);
         }
       } else {
-        console.warn(`PIANO MODE: Playing note ${note}`);
-        // Piano mode: handle both note-on and note-off, avoid drums entirely
+        // Piano mode: handle both note-on and note-off
         this.playMidiNote(note, velocity, isNoteOn);
       }
     }
@@ -244,55 +236,81 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   /**
-   * Initialize the drumkit using high-quality samples from drumhaus (set 5)
-   * Fixed C2 octave mapping: C2-B2 (MIDI 48-59)
+   * Initialize the drumkit using Roland TD-07 compatible drum mapping
+   * Optimized to use all available samples with better variety
    */
   private initializeDrumkit() {
     this.drumkit = new Tone.Sampler({
       urls: {
-        // C2 octave mapping (MIDI 48-59) - fixed octave, no shifting
-        C2: 'hs_kick.wav', // MIDI note 48 - Kick Drum
-        'C#2': 'hs_kick2.wav', // MIDI note 49 - Kick variation
-        D2: 'hs_snare.wav', // MIDI note 50 - Snare Drum
-        'D#2': 'hs_clap.wav', // MIDI note 51 - Hand Clap
-        E2: 'hs_hat.wav', // MIDI note 52 - Closed Hi-Hat
-        F2: 'hs_ohat.wav', // MIDI note 53 - Open Hi-Hat
-        'F#2': 'hs_crash.wav', // MIDI note 54 - Crash Cymbal
-        G2: 'hs_perc.wav', // MIDI note 55 - Percussion/Tambourine
-        // Fill remaining keys with variations
-        'G#2': 'hs_kick.wav', // MIDI note 56 - Kick (repeat)
-        A2: 'hs_snare.wav', // MIDI note 57 - Snare (repeat)
-        'A#2': 'hs_hat.wav', // MIDI note 58 - Hat (repeat)
-        B2: 'hs_crash.wav', // MIDI note 59 - Crash (repeat)
+        // Standard GM Drum Map (Roland TD-07 compatible) - OPTIMIZED MAPPING
+        C1: 'kick.wav',           // MIDI note 36 - Bass Drum (Kick)
+        'C#1': 'click.wav',       // MIDI note 37 - Side Stick/Rim Shot (use snare with lower velocity)
+        D1: 'snare.wav',          // MIDI note 38 - Acoustic Snare
+        'D#1': 'crash.wav',       // MIDI note 39 - Hand Clap (use crash for punch)
+        E1: 'snare.wav',            // MIDI note 40 - Electric Snare (use tom for variation)
+        F1: 'floor_tom.wav',      // MIDI note 41 - Low Floor Tom
+        'F#1': 'hihat_closed.wav', // MIDI note 42 - Closed Hi-Hat
+        G1: 'floor_tom.wav',      // MIDI note 43 - High Floor Tom
+        'G#1': 'hihat_mid.wav',   // MIDI note 44 - Pedal Hi-Hat
+        A1: 'tom.wav',            // MIDI note 45 - Low Tom
+        'A#1': 'hihat_open.wav',  // MIDI note 46 - Open Hi-Hat
+        B1: 'tom.wav',            // MIDI note 47 - Low-Mid Tom
+        
+        // C2 octave (MIDI 48-59) - Better variety
+        C2: 'floor_tom.wav',      // MIDI note 48 - Hi-Mid Tom (use floor tom for lower pitch)
+        'C#2': 'crash.wav',       // MIDI note 49 - Crash Cymbal 1
+        D2: 'tom.wav',            // MIDI note 50 - High Tom
+        'D#2': 'ride.wav',        // MIDI note 51 - Ride Cymbal 1
+        E2: 'ride_crash.wav',     // MIDI note 52 - Chinese Cymbal (use ride_crash for metallic sound)
+        F2: 'ride.wav',           // MIDI note 53 - Ride Bell
+        'F#2': 'click.wav',       // MIDI note 54 - Tambourine
+        G2: 'crash.wav',          // MIDI note 55 - Splash Cymbal
+        'G#2': 'click.wav',       // MIDI note 56 - Cowbell
+        A2: 'ride_crash.wav',     // MIDI note 57 - Crash Cymbal 2
+        'A#2': 'hihat_closed.wav', // MIDI note 58 - Vibraslap (use closed hat for tight sound)
+        B2: 'ride.wav',           // MIDI note 59 - Ride Cymbal 2
       },
       attack: 0,
-      release: 0.3,
-      baseUrl: 'https://raw.githubusercontent.com/mxfng/drumhaus/main/public/samples/5/',
+      release: 1.5,
+      baseUrl: 'public/plugins/grafana-midi-datasource/static/samples/',
+      onload: () => {
+        console.warn('🥁 DRUMKIT LOADED: All samples loaded successfully');
+      },
+      onerror: (error) => {
+        console.warn('🥁 DRUMKIT LOAD ERROR:', error);
+      }
     }).toDestination();
   }
 
   /**
    * Convert MIDI note number to note name with octave
-   * MIDI note 60 = C4 (middle C), so MIDI note 48 = C2
+   * MIDI note 60 = C4 (middle C), MIDI note 36 = C1
    */
   private midiNoteToNoteName(midiNote: number): string {
     const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const octave = Math.floor(midiNote / 12) - 2; // Fixed: -2 instead of -1
+    const octave = Math.floor(midiNote / 12) - 2; // MIDI note 12 = C0, so subtract 2 to get proper octave
     const noteIndex = midiNote % 12;
     return noteNames[noteIndex] + octave;
   }
 
   /**
-   * Map any piano key to the C2 octave drum sounds (MIDI 48-59)
-   * Fixed mapping: all notes map to C2 octave based on note within octave
+   * Map piano keys to drum sounds using Roland TD-07 compatible GM mapping
+   * Maps to C1-B2 range (MIDI 36-59) for full drum kit coverage
    */
   private mapPianoToDrum(pianoNote: number): number {
     // Get the note within an octave (0-11)
     const noteInOctave = pianoNote % 12;
-
-    // Map to C2 octave (MIDI 48-59) - FIXED OCTAVE
-    // C2=48, C#2=49, D2=50, D#2=51, E2=52, F2=53, F#2=54, G2=55, G#2=56, A2=57, A#2=58, B2=59
-    return 48 + noteInOctave;
+    
+    // Determine which octave of drum sounds to use based on input octave
+    const inputOctave = Math.floor(pianoNote / 12);
+    
+    // Map lower octaves to C1 range (36-47) and higher octaves to C2 range (48-59)
+    // This gives better separation between kick/snare (C1 octave) and toms/cymbals (C2 octave)
+    if (inputOctave <= 4) { // Lower piano keys -> fundamental drums (kick, snare, hi-hat)
+      return 36 + noteInOctave; // C1-B1 (MIDI 36-47)
+    } else { // Higher piano keys -> toms and cymbals
+      return 48 + noteInOctave; // C2-B2 (MIDI 48-59)
+    }
   }
 
   /**
@@ -328,24 +346,21 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    * Play a drum sound using the sampled drum kit
    */
   private async playDrumSound(midiNote: number, velocity: number) {
-    console.warn(`playDrumSound called: midiNote=${midiNote}, velocity=${velocity}`);
-    console.warn(`drumkit exists:`, !!this.drumkit);
-
+    console.warn(`🥁 DRUM PLAY: MIDI note ${midiNote}, velocity ${velocity}`);
+    
     if (!this.drumkit || velocity === 0) {
-      console.warn(`Exiting: drumkit=${!!this.drumkit}, velocity=${velocity}`);
+      console.warn(`🥁 DRUM BLOCKED: drumkit=${!!this.drumkit}, velocity=${velocity}`);
       return;
     }
 
     if (!this.isAudioInitialized) {
-      console.warn(`Initializing audio...`);
       try {
         if (Tone.context.state !== 'running') {
           await Tone.start();
         }
         this.isAudioInitialized = true;
-        console.warn(`Audio initialized successfully`);
       } catch (error) {
-        console.warn(`Audio init failed:`, error);
+        console.warn(`🥁 DRUM AUDIO INIT FAILED:`, error);
         return;
       }
     }
@@ -353,21 +368,22 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     const noteName = this.midiNoteToNoteName(midiNote);
     const normalizedVelocity = velocity / 127;
 
-    console.warn(`Trying to play: ${noteName} with velocity ${normalizedVelocity}`);
+    console.warn(`🥁 DRUM TRIGGER: ${noteName} (MIDI ${midiNote}) with velocity ${normalizedVelocity}`);
 
     try {
-      await Tone.loaded(); // Make sure samples are loaded
+      await Tone.loaded();
       this.drumkit.triggerAttackRelease(noteName, '8n', undefined, normalizedVelocity);
-      console.warn(`SUCCESS: Played ${noteName}`);
+      console.warn(`🥁 DRUM SUCCESS: Played ${noteName}`);
     } catch (error) {
-      console.warn(`FAILED to play ${noteName}:`, error);
+      console.warn(`🥁 DRUM FAILED: ${noteName} - ${error}`);
       // Fallback to kick drum
       try {
         this.drumkit.triggerAttackRelease('C1', '8n', undefined, normalizedVelocity);
-        console.warn(`FALLBACK: Played C1 kick`);
+        console.warn(`🥁 DRUM FALLBACK: Used C1 kick instead`);
       } catch (fallbackError) {
-        console.warn(`FALLBACK FAILED:`, fallbackError);
+        console.warn(`🥁 DRUM FALLBACK FAILED:`, fallbackError);
       }
     }
   }
+
 }
