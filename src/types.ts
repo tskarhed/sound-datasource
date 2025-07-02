@@ -8,8 +8,16 @@ export interface MyQuery extends DataQuery {
   midiChannel?: number;
   midiNote?: number;
   drumMode?: boolean; // Toggle between piano and drum sounds
+
+  inputMode?: InputMode;
   // Needs typing to be [number, number], but it is not compatible with RangeSlider
   fieldRange?: number[];
+}
+
+export enum InputMode {
+  Piano = 'piano',
+  Drum = 'drum',
+  Microphone = 'microphone',
 }
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {

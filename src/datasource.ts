@@ -9,8 +9,8 @@ import {
   FieldType,
 } from '@grafana/data';
 
-import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY } from './types';
-import { merge, Observable, Subject, map, startWith } from 'rxjs';
+import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY, InputMode } from './types';
+import { merge, Observable, Subject, map, of, catchError } from 'rxjs';
 import * as Tone from 'tone';
 
 interface PolyphonicDataFields {
@@ -46,86 +46,186 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
   query(options: DataQueryRequest<MyQuery>): Observable<DataQueryResponse> {
     // Create a separate CircularDataFrame for each target
-    const targetDataFrames = options.targets.map((target, index) => {
-      const midiMessageStream = new Subject<MIDIMessageEvent>();
-      const circularDataFrame = new CircularDataFrame({
-        capacity: 1000,
+    const tragetDataStreams = options.targets.map((target) => {
+      if (target.inputMode === InputMode.Piano || target.inputMode === InputMode.Drum) {
+        if (!target.midiInput) {
+          throw new Error('MIDI input is required');
+        }
+
+        return this.createMidiInputStream(target.midiInput, target);
+      } else if (target.inputMode === InputMode.Microphone) {
+        return this.createMicrophoneStream();
+      }
+
+      return of({
+        data: [new CircularDataFrame({ capacity: 1000 })],
+        state: LoadingState.Streaming,
       });
-
-      // Get the corresponding MIDI input object from the id
-      let midiInputObject: MIDIInput | undefined;
-      if (target.midiInput) {
-        navigator
-          .requestMIDIAccess()
-          .then((access) => {
-            const inputs = Array.from(access.inputs.values());
-            midiInputObject = inputs.find((input) => input.name === target.midiInput);
-            if (!midiInputObject) {
-              // Return error so query fails
-
-              throw new Error(`MIDI input with name ${target.midiInput} not found`);
-            }
-
-            midiInputObject.onmidimessage = (event) => {
-              console.log('MIDI message received', event);
-              this.handleMidiMessage(event, target); // Pass the target to access drumMode
-              midiMessageStream.next(event);
-            };
-          })
-          .catch((error) => {
-            console.error('Error initializing MIDI input', error);
-            return {
-              data: [],
-              state: LoadingState.Error,
-              error: error,
-            };
-          });
-      }
-
-      // Set the name for the dataframe
-      circularDataFrame.name = midiInputObject?.name || `Target ${index + 1}`;
-
-      // Add fields to the dataframe
-      circularDataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
-
-      for (
-        let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
-        i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
-        i--
-      ) {
-        circularDataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
-      }
-
-      return {
-        dataFrame: circularDataFrame,
-        midiMessageStream: midiMessageStream,
-      };
     });
 
+    console.log(tragetDataStreams);
+
     // Create an observable that emits DataQueryResponse for each MIDI message
-    return merge(
-      ...targetDataFrames.map(({ midiMessageStream, dataFrame }) => {
-        return midiMessageStream.pipe(
-          // Transform MIDI messages into DataQueryResponse
-          map((event) => {
-            // Add data to the dataframe
-            // Get the note name from the event
-            // Add a null value to the dataframe
+    return merge(...tragetDataStreams);
+  }
 
-            this.addPolyphonicFields(dataFrame, event);
+  private createMidiInputStream(midiInput: string, target: MyQuery): Observable<DataQueryResponse> {
+    const dataFrame = new CircularDataFrame({
+      capacity: 1000,
+    });
 
-            // Return DataQueryResponse with all dataframes
-            return {
+    dataFrame.name = midiInput;
+    dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+    for (
+      let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
+      i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
+      i--
+    ) {
+      dataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
+    }
+
+    const midiMessageStream = new Subject<MIDIMessageEvent>();
+
+    navigator
+      .requestMIDIAccess()
+      .then((access) => {
+        const inputs = Array.from(access.inputs.values());
+        const midiInputObject = inputs.find((input) => input.name === midiInput);
+        if (!midiInputObject) {
+          midiMessageStream.error(new Error(`MIDI input with name ${midiInput} not found`));
+          return;
+        }
+
+        midiInputObject.onmidimessage = (event) => {
+          // Unify these. One is for Grafana display, another is for playing the sound
+          midiMessageStream.next(event);
+          this.handleMidiMessage(event, target);
+        };
+      })
+      .catch((error) => {
+        console.error('Failed to initialize MIDI input:', error);
+      });
+
+    return midiMessageStream.pipe(
+      map((event) => {
+        this.addPolyphonicFields(dataFrame, event);
+        return {
+          data: [dataFrame],
+          state: LoadingState.Streaming,
+        };
+      }),
+      catchError((error) => {
+        return of({
+          data: [dataFrame],
+          state: LoadingState.Error,
+          error: {
+            message: `Failed to access MIDI input: ${error.message}`,
+            status: 400,
+          },
+        });
+      })
+    );
+  }
+
+  private createMicrophoneStream(): Observable<DataQueryResponse> {
+    const dataFrame = new CircularDataFrame({
+      capacity: 1000,
+    });
+
+    const microphoneStream = new Subject<DataQueryResponse>();
+
+    dataFrame.name = 'Microphone FFT';
+    dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+    //dataFrame.addField({ name: 'level', type: FieldType.number, config: {} });
+
+    // Initialize audio context if needed
+    if (!this.isAudioInitialized) {
+      Tone.start()
+        .then(() => {
+          this.isAudioInitialized = true;
+          console.log('Audio context initialized for microphone');
+        })
+        .catch((error) => {
+          microphoneStream.error(error);
+        });
+    }
+
+    const meter = new Tone.Meter();
+    const mic = new Tone.UserMedia();
+    const fft = new Tone.FFT(128); // Increased FFT size for better frequency resolution
+
+    // Connect microphone to both meter and FFT
+    mic.connect(meter);
+    mic.connect(fft);
+
+    // Request microphone access and start streaming
+    mic
+      .open()
+      .then(() => {
+        console.log('Microphone opened successfully');
+
+        // Set up interval to collect data
+        const interval = setInterval(() => {
+          try {
+            const fftValues = fft.getValue();
+            //const level = meter.getValue();
+
+            console.log('FFT values length:', fftValues.length);
+            //console.log('Audio level:', level);
+
+            // Create data row
+            const row: Record<string, number> = {
+              time: Date.now(),
+            };
+
+            // Add frequency bins as fields if they don't exist
+            for (let i = 0; i < fftValues.length; i++) {
+              const frequency = fft.getFrequencyOfIndex(i);
+              const fieldName = `${Math.round(frequency)}Hz`;
+
+              if (!dataFrame.fields.find((field) => field.name === fieldName)) {
+                dataFrame.addField({ name: fieldName, type: FieldType.number });
+              }
+
+              // Use dB values, but handle -Infinity by converting to a reasonable minimum
+              const dbValue = fftValues[i];
+              row[fieldName] = dbValue === -Infinity ? -200 : dbValue;
+            }
+
+            dataFrame.add(row);
+
+            microphoneStream.next({
               data: [dataFrame],
               state: LoadingState.Streaming,
-            };
-          })
-        );
+            });
+          } catch (error) {
+            microphoneStream.error(error);
+          }
+        }, 300);
+
+        // Clean up interval when stream is unsubscribed
+        microphoneStream.subscribe({
+          complete: () => {
+            clearInterval(interval);
+            mic.close();
+          },
+        });
       })
-    ).pipe(
-      startWith({
-        data: [targetDataFrames[0].dataFrame],
-        state: LoadingState.Streaming,
+      .catch((error) => {
+        // Emit error state
+        microphoneStream.error(error);
+      });
+
+    return microphoneStream.asObservable().pipe(
+      catchError((error) => {
+        return of({
+          data: [dataFrame],
+          state: LoadingState.Error,
+          error: {
+            message: `Failed to access microphone: ${error.message}`,
+            status: 400,
+          },
+        });
       })
     );
   }
@@ -164,7 +264,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
           // If it's a piano note (outside drum range) - map it to drums
           const isDrumNote = note >= 36 && note <= 59;
           const drumNote = isDrumNote ? note : this.mapPianoToDrum(note);
-          
+
           console.warn(`🥁 INPUT: MIDI ${note} ${isDrumNote ? '(drum)' : '(piano)'} -> OUTPUT: MIDI ${drumNote}`);
           this.playDrumSound(drumNote, velocity);
         }
@@ -243,32 +343,32 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     this.drumkit = new Tone.Sampler({
       urls: {
         // Standard GM Drum Map (Roland TD-07 compatible) - OPTIMIZED MAPPING
-        C1: 'kick.wav',           // MIDI note 36 - Bass Drum (Kick)
-        'C#1': 'click.wav',       // MIDI note 37 - Side Stick/Rim Shot (use snare with lower velocity)
-        D1: 'snare.wav',          // MIDI note 38 - Acoustic Snare
-        'D#1': 'crash.wav',       // MIDI note 39 - Hand Clap (use crash for punch)
-        E1: 'snare.wav',            // MIDI note 40 - Electric Snare (use tom for variation)
-        F1: 'floor_tom.wav',      // MIDI note 41 - Low Floor Tom
+        C1: 'kick.wav', // MIDI note 36 - Bass Drum (Kick)
+        'C#1': 'click.wav', // MIDI note 37 - Side Stick/Rim Shot (use snare with lower velocity)
+        D1: 'snare.wav', // MIDI note 38 - Acoustic Snare
+        'D#1': 'crash.wav', // MIDI note 39 - Hand Clap (use crash for punch)
+        E1: 'snare.wav', // MIDI note 40 - Electric Snare (use tom for variation)
+        F1: 'floor_tom.wav', // MIDI note 41 - Low Floor Tom
         'F#1': 'hihat_closed.wav', // MIDI note 42 - Closed Hi-Hat
-        G1: 'floor_tom.wav',      // MIDI note 43 - High Floor Tom
-        'G#1': 'hihat_mid.wav',   // MIDI note 44 - Pedal Hi-Hat
-        A1: 'tom.wav',            // MIDI note 45 - Low Tom
-        'A#1': 'hihat_open.wav',  // MIDI note 46 - Open Hi-Hat
-        B1: 'tom.wav',            // MIDI note 47 - Low-Mid Tom
-        
+        G1: 'floor_tom.wav', // MIDI note 43 - High Floor Tom
+        'G#1': 'hihat_mid.wav', // MIDI note 44 - Pedal Hi-Hat
+        A1: 'tom.wav', // MIDI note 45 - Low Tom
+        'A#1': 'hihat_open.wav', // MIDI note 46 - Open Hi-Hat
+        B1: 'tom.wav', // MIDI note 47 - Low-Mid Tom
+
         // C2 octave (MIDI 48-59) - Better variety
-        C2: 'floor_tom.wav',      // MIDI note 48 - Hi-Mid Tom (use floor tom for lower pitch)
-        'C#2': 'crash.wav',       // MIDI note 49 - Crash Cymbal 1
-        D2: 'tom.wav',            // MIDI note 50 - High Tom
-        'D#2': 'ride.wav',        // MIDI note 51 - Ride Cymbal 1
-        E2: 'ride_crash.wav',     // MIDI note 52 - Chinese Cymbal (use ride_crash for metallic sound)
-        F2: 'ride.wav',           // MIDI note 53 - Ride Bell
-        'F#2': 'click.wav',       // MIDI note 54 - Tambourine
-        G2: 'crash.wav',          // MIDI note 55 - Splash Cymbal
-        'G#2': 'click.wav',       // MIDI note 56 - Cowbell
-        A2: 'ride_crash.wav',     // MIDI note 57 - Crash Cymbal 2
+        C2: 'floor_tom.wav', // MIDI note 48 - Hi-Mid Tom (use floor tom for lower pitch)
+        'C#2': 'crash.wav', // MIDI note 49 - Crash Cymbal 1
+        D2: 'tom.wav', // MIDI note 50 - High Tom
+        'D#2': 'ride.wav', // MIDI note 51 - Ride Cymbal 1
+        E2: 'ride_crash.wav', // MIDI note 52 - Chinese Cymbal (use ride_crash for metallic sound)
+        F2: 'ride.wav', // MIDI note 53 - Ride Bell
+        'F#2': 'click.wav', // MIDI note 54 - Tambourine
+        G2: 'crash.wav', // MIDI note 55 - Splash Cymbal
+        'G#2': 'click.wav', // MIDI note 56 - Cowbell
+        A2: 'ride_crash.wav', // MIDI note 57 - Crash Cymbal 2
         'A#2': 'hihat_closed.wav', // MIDI note 58 - Vibraslap (use closed hat for tight sound)
-        B2: 'ride.wav',           // MIDI note 59 - Ride Cymbal 2
+        B2: 'ride.wav', // MIDI note 59 - Ride Cymbal 2
       },
       attack: 0,
       release: 1.5,
@@ -278,7 +378,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       },
       onerror: (error) => {
         console.warn('🥁 DRUMKIT LOAD ERROR:', error);
-      }
+      },
     }).toDestination();
   }
 
@@ -300,15 +400,17 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private mapPianoToDrum(pianoNote: number): number {
     // Get the note within an octave (0-11)
     const noteInOctave = pianoNote % 12;
-    
+
     // Determine which octave of drum sounds to use based on input octave
     const inputOctave = Math.floor(pianoNote / 12);
-    
+
     // Map lower octaves to C1 range (36-47) and higher octaves to C2 range (48-59)
     // This gives better separation between kick/snare (C1 octave) and toms/cymbals (C2 octave)
-    if (inputOctave <= 4) { // Lower piano keys -> fundamental drums (kick, snare, hi-hat)
+    if (inputOctave <= 4) {
+      // Lower piano keys -> fundamental drums (kick, snare, hi-hat)
       return 36 + noteInOctave; // C1-B1 (MIDI 36-47)
-    } else { // Higher piano keys -> toms and cymbals
+    } else {
+      // Higher piano keys -> toms and cymbals
       return 48 + noteInOctave; // C2-B2 (MIDI 48-59)
     }
   }
@@ -347,7 +449,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    */
   private async playDrumSound(midiNote: number, velocity: number) {
     console.warn(`🥁 DRUM PLAY: MIDI note ${midiNote}, velocity ${velocity}`);
-    
+
     if (!this.drumkit || velocity === 0) {
       console.warn(`🥁 DRUM BLOCKED: drumkit=${!!this.drumkit}, velocity=${velocity}`);
       return;
@@ -385,5 +487,4 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       }
     }
   }
-
 }
