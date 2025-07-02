@@ -2,11 +2,9 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Combobox,
   ComboboxOption,
-  InlineField,
   Field,
   RangeSlider,
   Stack,
-  Switch,
   RadioButtonGroup,
 } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
@@ -62,11 +60,11 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
     [query, onChange, onRunQuery]
   );
 
-  const { midiInput, drumMode } = query;
+  const { midiInput } = query;
 
   const onInputModeChange = useCallback(
     (value: InputMode) => {
-      onChange({ ...query, drumMode: value === InputMode.Drum, inputMode: value });
+      onChange({ ...query, inputMode: value });
       setInputMode(value);
       onRunQuery();
     },
@@ -94,17 +92,6 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
       <Field label="Published field range">
         <RangeSlider min={0} max={127} value={query.fieldRange || [21, 108]} onChange={handleFieldRangeChange} />
       </Field>
-      <InlineField label="Drum Mode" tooltip="Toggle between piano and drum sounds">
-        <Switch
-          value={drumMode || false}
-          onChange={(event) => {
-            const checked = event.currentTarget.checked;
-            console.log('Drum mode changed to:', checked);
-            onChange({ ...query, drumMode: checked });
-            onRunQuery();
-          }}
-        />
-      </InlineField>
     </Stack>
   );
 }

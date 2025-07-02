@@ -21,6 +21,29 @@ interface PolyphonicDataFields {
 const MIDI_FIELDS_START_INDEX = 21; // A0
 const MIDI_FIELDS_END_INDEX = 108; // C8
 
+// E-kit drum mapping - Based on YOUR actual MIDI notes
+const DRUM_MAPPING: Record<number, string> = {
+  // Your actual e-kit MIDI notes
+  26: 'Hi Hat',    // Hi Hat edge (your e-kit)
+  44: 'Hi Hat',    // Hi Hat pedal (your e-kit) 
+  46: 'Hi Hat',    // Open Hi Hat (standard GM)
+  55: 'Crash',     // Crash (your e-kit)
+  
+  // Standard GM that might still work
+  36: 'Kick',      // C1 - Bass Drum 1
+  38: 'Snare',     // D1 - Acoustic Snare
+  41: 'Floor Tom', // F1 - Low Floor Tom
+  42: 'Hi Hat',    // F#1 - Closed Hi-Hat
+  43: 'Floor Tom', // G1 - High Floor Tom (map to Floor Tom)
+  45: 'Tom',       // A1 - Low Tom
+  47: 'Tom',       // B1 - Low-Mid Tom (map to Tom)
+  48: 'Tom',       // C2 - Hi-Mid Tom (map to Tom)
+  49: 'Crash',     // C#2 - Crash Cymbal 1
+  50: 'Tom',       // D2 - High Tom (map to Tom)
+  51: 'Ride',      // D#2 - Ride Cymbal 1
+  57: 'Crash',     // A2 - Crash Cymbal 2 (map to Crash)
+};
+
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
   private piano: Tone.Sampler | null = null;
@@ -76,12 +99,23 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
     dataFrame.name = midiInput;
     dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
-    for (
-      let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
-      i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
-      i--
-    ) {
-      dataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
+    
+    if (target.inputMode === InputMode.Drum) {
+      // All 7 e-kit drums
+      const drumOrder = ['Crash', 'Ride', 'Hi Hat', 'Tom', 'Floor Tom', 'Snare', 'Kick'];
+      
+      for (const instrumentName of drumOrder) {
+        dataFrame.addField({ name: instrumentName, type: FieldType.number });
+      }
+    } else {
+      // For piano, use note names as before
+      for (
+        let i = target.fieldRange?.[1] || MIDI_FIELDS_END_INDEX;
+        i >= (target.fieldRange?.[0] || MIDI_FIELDS_START_INDEX);
+        i--
+      ) {
+        dataFrame.addField({ name: this.midiNoteToNoteName(i), type: FieldType.number });
+      }
     }
 
     const midiMessageStream = new Subject<MIDIMessageEvent>();
@@ -108,7 +142,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
     return midiMessageStream.pipe(
       map((event) => {
-        this.addPolyphonicFields(dataFrame, event);
+        this.addPolyphonicFields(dataFrame, event, target);
         return {
           data: [dataFrame],
           state: LoadingState.Streaming,
@@ -230,14 +264,36 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     );
   }
 
-  private addPolyphonicFields(dataFrame: CircularDataFrame<PolyphonicDataFields>, midiMessage: MIDIMessageEvent) {
+  private addPolyphonicFields(dataFrame: CircularDataFrame<PolyphonicDataFields>, midiMessage: MIDIMessageEvent, target?: MyQuery) {
     if (!midiMessage.data) {
       dataFrame.add({ time: Date.now() });
       return;
     }
+    
     const [_status, note, velocity] = midiMessage.data;
-    const noteName = this.midiNoteToNoteName(note);
-    dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
+    
+    if (target?.inputMode === InputMode.Drum) {
+      // For drum mode, only process notes that are mapped to drums
+      let drumNote = note;
+      
+      // If it's not already a drum note, map it from piano
+      if (!this.isDrumNoteMapped(note)) {
+        drumNote = this.mapPianoToDrum(note);
+      }
+      
+      // Only add data if the final note is a mapped drum
+      const instrumentName = this.getDrumInstrumentName(drumNote);
+      if (instrumentName) {
+        dataFrame.add({ time: Date.now(), [instrumentName]: velocity === 0 ? null : velocity });
+      } else {
+        // Add empty row for unmapped notes
+        dataFrame.add({ time: Date.now() });
+      }
+    } else {
+      // For piano mode, use note names as before
+      const noteName = this.midiNoteToNoteName(note);
+      dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
+    }
   }
 
   handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery) {
@@ -249,20 +305,19 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
     const [status, note, velocity] = event.data;
     const messageType = status & 0xf0;
-    const drumMode = target?.drumMode || false;
+    const isDrumMode = target?.inputMode === InputMode.Drum;
 
     // Basic debugging
-    console.warn(`MIDI: Note=${note}, Velocity=${velocity}, DrumMode=${drumMode}`);
+    console.warn(`MIDI: Note=${note}, Velocity=${velocity}, DrumMode=${isDrumMode}`);
 
     if (messageType === 0x90 || messageType === 0x80) {
       const isNoteOn = messageType === 0x90;
 
-      if (drumMode) {
+      if (isDrumMode) {
         // Drum mode: only trigger on note-on with velocity
         if (isNoteOn && velocity > 0) {
-          // Check if this is already a drum note (MIDI 36-59) - use directly
-          // If it's a piano note (outside drum range) - map it to drums
-          const isDrumNote = note >= 36 && note <= 59;
+          // Check if this note is in our drum mapping
+          const isDrumNote = this.isDrumNoteMapped(note);
           const drumNote = isDrumNote ? note : this.mapPianoToDrum(note);
 
           console.warn(`🥁 INPUT: MIDI ${note} ${isDrumNote ? '(drum)' : '(piano)'} -> OUTPUT: MIDI ${drumNote}`);
@@ -336,45 +391,35 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   /**
-   * Initialize the drumkit using Roland TD-07 compatible drum mapping
-   * Optimized to use all available samples with better variety
+   * Initialize the drumkit - Standard GM mapping
    */
   private initializeDrumkit() {
     this.drumkit = new Tone.Sampler({
       urls: {
-        // Standard GM Drum Map (Roland TD-07 compatible) - OPTIMIZED MAPPING
-        C1: 'kick.wav', // MIDI note 36 - Bass Drum (Kick)
-        'C#1': 'click.wav', // MIDI note 37 - Side Stick/Rim Shot (use snare with lower velocity)
-        D1: 'snare.wav', // MIDI note 38 - Acoustic Snare
-        'D#1': 'crash.wav', // MIDI note 39 - Hand Clap (use crash for punch)
-        E1: 'snare.wav', // MIDI note 40 - Electric Snare (use tom for variation)
-        F1: 'floor_tom.wav', // MIDI note 41 - Low Floor Tom
-        'F#1': 'hihat_closed.wav', // MIDI note 42 - Closed Hi-Hat
-        G1: 'floor_tom.wav', // MIDI note 43 - High Floor Tom
-        'G#1': 'hihat_mid.wav', // MIDI note 44 - Pedal Hi-Hat
-        A1: 'tom.wav', // MIDI note 45 - Low Tom
-        'A#1': 'hihat_open.wav', // MIDI note 46 - Open Hi-Hat
-        B1: 'tom.wav', // MIDI note 47 - Low-Mid Tom
-
-        // C2 octave (MIDI 48-59) - Better variety
-        C2: 'floor_tom.wav', // MIDI note 48 - Hi-Mid Tom (use floor tom for lower pitch)
-        'C#2': 'crash.wav', // MIDI note 49 - Crash Cymbal 1
-        D2: 'tom.wav', // MIDI note 50 - High Tom
-        'D#2': 'ride.wav', // MIDI note 51 - Ride Cymbal 1
-        E2: 'ride_crash.wav', // MIDI note 52 - Chinese Cymbal (use ride_crash for metallic sound)
-        F2: 'ride.wav', // MIDI note 53 - Ride Bell
-        'F#2': 'click.wav', // MIDI note 54 - Tambourine
-        G2: 'crash.wav', // MIDI note 55 - Splash Cymbal
-        'G#2': 'click.wav', // MIDI note 56 - Cowbell
-        A2: 'ride_crash.wav', // MIDI note 57 - Crash Cymbal 2
-        'A#2': 'hihat_closed.wav', // MIDI note 58 - Vibraslap (use closed hat for tight sound)
-        B2: 'ride.wav', // MIDI note 59 - Ride Cymbal 2
+        C1: 'kick.wav',           // 36 - Kick
+        D1: 'snare.wav',          // 38 - Snare
+        F1: 'floor_tom.wav',      // 41 - Floor Tom
+        'F#1': 'hihat_closed.wav',// 42 - Closed Hi-Hat
+        G1: 'floor_tom.wav',      // 43 - High Floor Tom -> Floor Tom
+        A1: 'tom.wav',            // 45 - Tom
+        'A#1': 'hihat_closed.wav',// 46 - Open Hi-Hat -> Hi Hat
+        B1: 'tom.wav',            // 47 - Low-Mid Tom -> Tom
+        C2: 'tom.wav',            // 48 - Hi-Mid Tom -> Tom
+        'C#2': 'crash.wav',       // 49 - Crash
+        D2: 'tom.wav',            // 50 - High Tom -> Tom
+        'D#2': 'ride.wav',        // 51 - Ride
+        A2: 'crash.wav',          // 57 - Crash Cymbal 2 -> Crash
+        
+        // Your actual e-kit MIDI notes
+        'D#0': 'hihat_closed.wav',// 26 - Hi Hat edge (your e-kit)
+        'G#1': 'hihat_closed.wav',// 44 - Hi Hat pedal (your e-kit)
+        G2: 'crash.wav',          // 55 - Crash (your e-kit)
       },
       attack: 0,
       release: 1.5,
       baseUrl: 'public/plugins/grafana-midi-datasource/static/samples/',
       onload: () => {
-        console.warn('🥁 DRUMKIT LOADED: All samples loaded successfully');
+        console.warn('🥁 DRUMKIT LOADED: Your e-kit + standard GM mapping');
       },
       onerror: (error) => {
         console.warn('🥁 DRUMKIT LOAD ERROR:', error);
@@ -401,17 +446,37 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     // Get the note within an octave (0-11)
     const noteInOctave = pianoNote % 12;
 
-    // Determine which octave of drum sounds to use based on input octave
-    const inputOctave = Math.floor(pianoNote / 12);
-
-    // Map lower octaves to C1 range (36-47) and higher octaves to C2 range (48-59)
-    // This gives better separation between kick/snare (C1 octave) and toms/cymbals (C2 octave)
-    if (inputOctave <= 4) {
-      // Lower piano keys -> fundamental drums (kick, snare, hi-hat)
-      return 36 + noteInOctave; // C1-B1 (MIDI 36-47)
-    } else {
-      // Higher piano keys -> toms and cymbals
-      return 48 + noteInOctave; // C2-B2 (MIDI 48-59)
+    // Map piano notes to specific drum instruments based on note patterns
+    // This gives more predictable and musical mapping
+    switch (noteInOctave) {
+      case 0: // C
+      case 1: // C#
+        return 36; // Kick
+      
+      case 2: // D
+      case 3: // D#
+        return 38; // Snare
+      
+      case 4: // E
+      case 5: // F
+        return 42; // Hi Hat (improved mapping - more notes go to hi-hat)
+      
+      case 6: // F#
+      case 7: // G
+        return 45; // Tom
+      
+      case 8: // G#
+        return 41; // Floor Tom
+      
+      case 9: // A
+        return 51; // Ride
+      
+      case 10: // A#
+      case 11: // B
+        return 49; // Crash
+      
+      default:
+        return 42; // Default to Hi Hat for better detection
     }
   }
 
@@ -486,5 +551,19 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         console.warn(`🥁 DRUM FALLBACK FAILED:`, fallbackError);
       }
     }
+  }
+
+  /**
+   * Get the instrument name for a drum MIDI note
+   */
+  private getDrumInstrumentName(midiNote: number): string | null {
+    return DRUM_MAPPING[midiNote] || null;
+  }
+
+  /**
+   * Check if a MIDI note is mapped to a drum instrument
+   */
+  private isDrumNoteMapped(midiNote: number): boolean {
+    return midiNote in DRUM_MAPPING;
   }
 }
