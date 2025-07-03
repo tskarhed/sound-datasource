@@ -70,20 +70,17 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   query(options: DataQueryRequest<MyQuery>): Observable<DataQueryResponse> {
     // Create a separate CircularDataFrame for each target
     const tragetDataStreams = options.targets.map((target) => {
-      if (target.inputMode === InputMode.Piano || target.inputMode === InputMode.Drum) {
-        if (!target.midiInput) {
-          throw new Error('MIDI input is required');
-        }
-
-        return this.createMidiInputStream(target.midiInput, target);
-      } else if (target.inputMode === InputMode.Microphone) {
+      if (target.inputMode === InputMode.Microphone) {
         return this.createMicrophoneStream();
       }
 
-      return of({
-        data: [new CircularDataFrame({ capacity: 1000 })],
-        state: LoadingState.Streaming,
-      });
+      if (!target.midiInput) {
+        throw new Error('MIDI input is required');
+      }
+
+      return this.createMidiInputStream(target.midiInput, target);
+
+      
     });
 
     console.log(tragetDataStreams);
@@ -270,7 +267,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       return;
     }
     
-    const [_status, note, velocity] = midiMessage.data;
+    const [status, note, velocity] = midiMessage.data;
+
+    const messageType = status & 0xf0;
     
     if (target?.inputMode === InputMode.Drum) {
       // For drum mode, only process notes that are mapped to drums
@@ -284,7 +283,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       // Only add data if the final note is a mapped drum
       const instrumentName = this.getDrumInstrumentName(drumNote);
       if (instrumentName) {
-        dataFrame.add({ time: Date.now(), [instrumentName]: velocity === 0 ? null : velocity });
+        dataFrame.add({ time: Date.now(), [instrumentName]: messageType === 0x80 || velocity === 0 ? null : velocity });
       } else {
         // Add empty row for unmapped notes
         dataFrame.add({ time: Date.now() });
@@ -292,7 +291,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     } else {
       // For piano mode, use note names as before
       const noteName = this.midiNoteToNoteName(note);
-      dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
+      dataFrame.add({ time: Date.now(), [noteName]: messageType === 0x80 || velocity === 0 ? null : velocity });
     }
   }
 

@@ -22,7 +22,7 @@ export enum InputMode {
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {
   midiChannel: 0,
-  drumMode: false, // Default to piano mode
+  inputMode: InputMode.Piano,
   fieldRange: [21, 108],
 };
 
