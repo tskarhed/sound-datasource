@@ -49,6 +49,10 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private piano: Tone.Sampler | null = null;
   private drumkit: Tone.Sampler | null = null;
   private isAudioInitialized = false;
+  // Add tracking for active streams and connections
+  private activeMidiInputs: Map<string, MIDIInput> = new Map();
+  private activeMicrophoneStreams: Set<Tone.UserMedia> = new Set();
+  private activeIntervals: Set<NodeJS.Timeout> = new Set();
 
   constructor(instanceSettings: DataSourceInstanceSettings<MyDataSourceOptions>) {
     super(instanceSettings);
@@ -68,6 +72,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   query(options: DataQueryRequest<MyQuery>): Observable<DataQueryResponse> {
+    // Clean up any existing streams before creating new ones
+    this.cleanup();
+
     // Create a separate CircularDataFrame for each target
     const tragetDataStreams = options.targets.map((target) => {
       if (target.inputMode === InputMode.Microphone) {
@@ -127,6 +134,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
           return;
         }
 
+        // Track the MIDI input for cleanup
+        this.activeMidiInputs.set(midiInput, midiInputObject);
+
         midiInputObject.onmidimessage = (event) => {
           // Unify these. One is for Grafana display, another is for playing the sound
           midiMessageStream.next(event);
@@ -185,6 +195,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     const mic = new Tone.UserMedia();
     const fft = new Tone.FFT(128); // Increased FFT size for better frequency resolution
 
+    // Track the microphone stream for cleanup
+    this.activeMicrophoneStreams.add(mic);
+
     // Connect microphone to both meter and FFT
     mic.connect(meter);
     mic.connect(fft);
@@ -234,11 +247,16 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
           }
         }, 300);
 
+        // Track the interval for cleanup
+        this.activeIntervals.add(interval);
+
         // Clean up interval when stream is unsubscribed
         microphoneStream.subscribe({
           complete: () => {
             clearInterval(interval);
+            this.activeIntervals.delete(interval);
             mic.close();
+            this.activeMicrophoneStreams.delete(mic);
           },
         });
       })
@@ -564,5 +582,60 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    */
   private isDrumNoteMapped(midiNote: number): boolean {
     return midiNote in DRUM_MAPPING;
+  }
+
+  /**
+   * Clean up all active streams and connections when switching input modes
+   */
+  private cleanup(): void {
+    // Clean up MIDI inputs
+    this.activeMidiInputs.forEach((input, name) => {
+      if (input.onmidimessage) {
+        input.onmidimessage = null;
+      }
+    });
+    this.activeMidiInputs.clear();
+
+    // Clean up microphone streams
+    this.activeMicrophoneStreams.forEach((mic) => {
+      try {
+        mic.close();
+        mic.dispose();
+      } catch (error) {
+        console.warn('Error closing microphone stream:', error);
+      }
+    });
+    this.activeMicrophoneStreams.clear();
+
+    // Clean up intervals
+    this.activeIntervals.forEach((interval) => {
+      clearInterval(interval);
+    });
+    this.activeIntervals.clear();
+
+    // Stop all currently playing sounds
+    if (this.piano) {
+      this.piano.releaseAll();
+    }
+    if (this.drumkit) {
+      this.drumkit.releaseAll();
+    }
+  }
+
+  /**
+   * Dispose method to clean up when datasource is destroyed
+   */
+  dispose(): void {
+    this.cleanup();
+    
+    // Dispose of Tone.js objects
+    if (this.piano) {
+      this.piano.dispose();
+      this.piano = null;
+    }
+    if (this.drumkit) {
+      this.drumkit.dispose();
+      this.drumkit = null;
+    }
   }
 }
