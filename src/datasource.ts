@@ -54,7 +54,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
         return this.createMidiInputStream(target.midiInput, target);
       } else if (target.inputMode === InputMode.Microphone) {
-        return this.createMicrophoneStream();
+        return this.createMicrophoneStream(target);
       }
 
       return of({
@@ -127,14 +127,13 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     );
   }
 
-  private createMicrophoneStream(): Observable<DataQueryResponse> {
+  private createMicrophoneStream(target?: MyQuery): Observable<DataQueryResponse> {
     const dataFrame = new CircularDataFrame({
       capacity: 1000,
     });
 
     const microphoneStream = new Subject<DataQueryResponse>();
 
-    dataFrame.name = 'Microphone FFT';
     dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
     //dataFrame.addField({ name: 'level', type: FieldType.number, config: {} });
 
@@ -178,19 +177,8 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
               time: Date.now(),
             };
 
-            // Add frequency bins as fields if they don't exist
-            for (let i = 0; i < fftValues.length; i++) {
-              const frequency = fft.getFrequencyOfIndex(i);
-              const fieldName = `${Math.round(frequency)}Hz`;
-
-              if (!dataFrame.fields.find((field) => field.name === fieldName)) {
-                dataFrame.addField({ name: fieldName, type: FieldType.number });
-              }
-
-              // Use dB values, but handle -Infinity by converting to a reasonable minimum
-              const dbValue = fftValues[i];
-              row[fieldName] = dbValue === -Infinity ? -200 : dbValue;
-            }
+            // Linear frequency bins (original behavior)
+            this.addLinearFrequencyBins(dataFrame, fft, fftValues, row);
 
             dataFrame.add(row);
 
@@ -238,6 +226,95 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     const [_status, note, velocity] = midiMessage.data;
     const noteName = this.midiNoteToNoteName(note);
     dataFrame.add({ time: Date.now(), [noteName]: velocity === 0 ? null : velocity });
+  }
+
+  /**
+   * Add linear frequency bins (original behavior)
+   */
+  private addLinearFrequencyBins(
+    dataFrame: CircularDataFrame,
+    fft: Tone.FFT,
+    fftValues: Float32Array,
+    row: Record<string, number>
+  ) {
+    // Add frequency bins as fields if they don't exist
+    for (let i = 0; i < fftValues.length; i++) {
+      const frequency = fft.getFrequencyOfIndex(i);
+      const fieldName = `${Math.round(frequency)}Hz`;
+
+      if (!dataFrame.fields.find((field) => field.name === fieldName)) {
+        dataFrame.addField({ name: fieldName, type: FieldType.number });
+      }
+
+      // Use dB values, but handle -Infinity by converting to a reasonable minimum
+      const dbValue = fftValues[i];
+      row[fieldName] = dbValue === -Infinity ? -200 : dbValue;
+    }
+  }
+
+  /**
+   * Add logarithmic frequency bins for better low-frequency resolution
+   */
+  private addLogarithmicFrequencyBins(
+    dataFrame: CircularDataFrame,
+    fft: Tone.FFT,
+    fftValues: Float32Array,
+    row: Record<string, number>
+  ) {
+    // Define logarithmic frequency ranges
+    // This creates bins that are wider at higher frequencies and narrower at lower frequencies
+    const minFreq = 100; // Hz
+    const maxFreq = 8000; // Hz
+    const numBins = 128; // Number of logarithmic bins (similar to 1/3 octave bands)
+
+    // Calculate logarithmic frequency bins
+    const logMin = Math.log(minFreq);
+    const logMax = Math.log(maxFreq);
+    const logStep = (logMax - logMin) / numBins;
+
+    // Initialize bin arrays
+    const binFrequencies: number[] = [];
+    const binValues: number[] = [];
+
+    // Create frequency boundaries for each bin
+    for (let i = 0; i <= numBins; i++) {
+      binFrequencies.push(Math.exp(logMin + i * logStep));
+    }
+
+    // Initialize bin values
+    for (let i = 0; i < numBins; i++) {
+      binValues[i] = -Infinity;
+    }
+
+    // Map FFT values to logarithmic bins
+    for (let i = 0; i < fftValues.length; i++) {
+      const frequency = fft.getFrequencyOfIndex(i);
+      const dbValue = fftValues[i];
+
+      // Find which bin this frequency belongs to
+      for (let binIndex = 0; binIndex < numBins; binIndex++) {
+        if (frequency >= binFrequencies[binIndex] && frequency < binFrequencies[binIndex + 1]) {
+          // Use the maximum value in each bin (peak hold)
+          if (dbValue > binValues[binIndex]) {
+            binValues[binIndex] = dbValue;
+          }
+          break;
+        }
+      }
+    }
+
+    // Add logarithmic bins as fields and populate row data
+    for (let i = 0; i < numBins; i++) {
+      const centerFreq = Math.sqrt(binFrequencies[i] * binFrequencies[i + 1]);
+      const fieldName = `${Math.round(centerFreq)}Hz`;
+
+      if (!dataFrame.fields.find((field) => field.name === fieldName)) {
+        dataFrame.addField({ name: fieldName, type: FieldType.number });
+      }
+
+      // Handle -Infinity values
+      row[fieldName] = binValues[i] === -Infinity ? -200 : binValues[i];
+    }
   }
 
   handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery) {

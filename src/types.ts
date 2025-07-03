@@ -12,6 +12,15 @@ export interface MyQuery extends DataQuery {
   inputMode?: InputMode;
   // Needs typing to be [number, number], but it is not compatible with RangeSlider
   fieldRange?: number[];
+
+  microphoneSettings?: MicrophoneSettings;
+}
+
+export interface MicrophoneSettings {
+  fftSize?: number;
+  minFrequency?: number;
+  maxFrequency?: number;
+  numBins?: number;
 }
 
 export enum InputMode {

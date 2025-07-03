@@ -11,7 +11,7 @@ import {
 } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { InputMode, MyDataSourceOptions, MyQuery } from '../types';
+import { InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
@@ -108,3 +108,7 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
     </Stack>
   );
 }
+
+const MicrophoneSettings = (props: { settings: MicrophoneSettings }) => {
+  return <div>MicrphoneSettings</div>;
+};
