@@ -33,6 +33,12 @@ export const DEFAULT_QUERY: Partial<MyQuery> = {
   midiChannel: 0,
   inputMode: InputMode.Piano,
   fieldRange: [21, 108],
+  microphoneSettings: {
+    fftSize: 128,
+    minFrequency: 100,
+    maxFrequency: 8000,
+    numBins: 128,
+  },
 };
 
 export interface MidiEvent {

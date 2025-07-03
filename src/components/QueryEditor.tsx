@@ -1,12 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  Combobox,
-  ComboboxOption,
-  Field,
-  RangeSlider,
-  Stack,
-  RadioButtonGroup,
-} from '@grafana/ui';
+import { Combobox, ComboboxOption, Field, RangeSlider, Stack, RadioButtonGroup, Input } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
 import { InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
@@ -71,6 +64,14 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
     [query, onChange, onRunQuery]
   );
 
+  const handleMicrophoneSettingsChange = useCallback(
+    (settings: MicrophoneSettings) => {
+      onChange({ ...query, microphoneSettings: settings });
+      onRunQuery();
+    },
+    [query, onChange, onRunQuery]
+  );
+
   return (
     <Stack gap={1} direction="column" width={50}>
       <Field label="Input Mode">
@@ -80,22 +81,68 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
           value={inputMode}
         />
       </Field>
-      <Field label="MIDI Inputs">
-        <Combobox
-          placeholder="Select MIDI Input"
-          options={midiInputs.map((input) => ({ value: input.name || input.id }))}
-          onChange={onMidiInputChange}
-          value={midiInput}
+      {inputMode === InputMode.Microphone && (
+        <MicrophoneSettingsForm
+          settings={query.microphoneSettings ?? { fftSize: 128, minFrequency: 100, maxFrequency: 8000 }}
+          onChange={handleMicrophoneSettingsChange}
         />
-      </Field>
-
-      <Field label="Published field range">
-        <RangeSlider min={0} max={127} value={query.fieldRange || [21, 108]} onChange={handleFieldRangeChange} />
-      </Field>
+      )}
+      {inputMode !== InputMode.Microphone && (
+        <Field label="MIDI Input">
+          <Combobox
+            placeholder="Select MIDI Input"
+            options={midiInputs.map((input) => ({ value: input.name || input.id }))}
+            onChange={onMidiInputChange}
+            value={midiInput}
+          />
+        </Field>
+      )}
+      {inputMode === InputMode.Piano && (
+        <Field label="Published field range">
+          <RangeSlider min={0} max={127} value={query.fieldRange || [21, 108]} onChange={handleFieldRangeChange} />
+        </Field>
+      )}
     </Stack>
   );
 }
 
-const MicrophoneSettings = (props: { settings: MicrophoneSettings }) => {
-  return <div>MicrphoneSettings</div>;
+const MicrophoneSettingsForm = (props: {
+  settings: MicrophoneSettings;
+  onChange: (settings: MicrophoneSettings) => void;
+}) => {
+  const [fftSize, setFftSize] = useState(props.settings.fftSize);
+  const handleFftSizeChange = useCallback(
+    (fftSize: number) => {
+      props.onChange({ ...props.settings, fftSize });
+    },
+    [props]
+  );
+
+  const handleFrequencyRangeChange = useCallback(
+    (value: number[]) => {
+      props.onChange({ ...props.settings, minFrequency: value[0], maxFrequency: value[1] });
+    },
+    [props]
+  );
+
+  return (
+    <Stack direction="column" gap={1}>
+      <Field label="FFT Size">
+        <Input
+          type="number"
+          value={fftSize?.toString() || ''}
+          onChange={(event) => setFftSize(parseInt((event.target as HTMLInputElement).value, 10))}
+          onBlur={() => handleFftSizeChange(fftSize)}
+        />
+      </Field>
+      <Field label="Frequency range">
+        <RangeSlider
+          min={0}
+          max={20000}
+          value={[props.settings.minFrequency || 20, props.settings.maxFrequency || 20000]}
+          onChange={handleFrequencyRangeChange}
+        />
+      </Field>
+    </Stack>
+  );
 };
