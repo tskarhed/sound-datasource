@@ -10,6 +10,13 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
   const [inputMode, setInputMode] = useState<InputMode>(InputMode.Piano);
   const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
 
+  // Sync local state with query changes
+  useEffect(() => {
+    if (query.inputMode && query.inputMode !== inputMode) {
+      setInputMode(query.inputMode);
+    }
+  }, [query.inputMode, inputMode]);
+
   // Request MIDI access
   useEffect(() => {
     navigator.requestMIDIAccess().then((access) => {
@@ -132,7 +139,7 @@ const MicrophoneSettingsForm = (props: {
           type="number"
           value={fftSize?.toString() || ''}
           onChange={(event) => setFftSize(parseInt((event.target as HTMLInputElement).value, 10))}
-          onBlur={() => handleFftSizeChange(fftSize)}
+          onBlur={() => handleFftSizeChange(fftSize || 128)}
         />
       </Field>
       <Field label="Frequency range">

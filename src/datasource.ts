@@ -72,11 +72,15 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   query(options: DataQueryRequest<MyQuery>): Observable<DataQueryResponse> {
+    console.log('Querying with options:', options);
+
     // Clean up any existing streams before creating new ones
     this.cleanup();
 
     // Create a separate CircularDataFrame for each target
     const tragetDataStreams = options.targets.map((target) => {
+      console.log('Creating target data stream for:', target);
+
       if (target.inputMode === InputMode.Microphone) {
         return this.createMicrophoneStream(target.microphoneSettings);
       }
@@ -95,6 +99,8 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   private createMidiInputStream(midiInput: string, target: MyQuery): Observable<DataQueryResponse> {
+    console.log('Creating MIDI input stream for:', midiInput);
+
     const dataFrame = new CircularDataFrame({
       capacity: 1000,
     });
@@ -136,6 +142,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         this.activeMidiInputs.set(midiInput, midiInputObject);
 
         midiInputObject.onmidimessage = (event) => {
+          console.log('MIDI message received:', event);
           // Unify these. One is for Grafana display, another is for playing the sound
           midiMessageStream.next(event);
           this.handleMidiMessage(event, target);
