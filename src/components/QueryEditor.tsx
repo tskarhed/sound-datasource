@@ -53,7 +53,11 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
   );
 
   const handleFieldRangeChange = useCallback(
-    (value: number[]) => {
+    (value?: number[]) => {
+      // Fallback to default value if value is not provided
+      if (!value) {
+        value = [21, 108];
+      }
       onChange({ ...query, fieldRange: value });
       onRunQuery();
     },
@@ -106,7 +110,13 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
       )}
       {inputMode === InputMode.Piano && (
         <Field label="Published field range">
-          <RangeSlider min={0} max={127} value={query.fieldRange || [21, 108]} onChange={handleFieldRangeChange} />
+          <RangeSlider
+            min={21}
+            max={108}
+            value={query.fieldRange || [21, 108]}
+            //onChange={handleFieldRangeChange}
+            onAfterChange={handleFieldRangeChange}
+          />
         </Field>
       )}
     </Stack>
@@ -126,7 +136,11 @@ const MicrophoneSettingsForm = (props: {
   );
 
   const handleFrequencyRangeChange = useCallback(
-    (value: number[]) => {
+    (value?: number[]) => {
+      // Fallback to default value if value is not provided
+      if (!value) {
+        value = [20, 20000];
+      }
       props.onChange({ ...props.settings, minFrequency: value[0], maxFrequency: value[1] });
     },
     [props]
@@ -147,7 +161,8 @@ const MicrophoneSettingsForm = (props: {
           min={0}
           max={20000}
           value={[props.settings.minFrequency || 20, props.settings.maxFrequency || 20000]}
-          onChange={handleFrequencyRangeChange}
+          //onChange={handleFrequencyRangeChange}
+          onAfterChange={handleFrequencyRangeChange}
         />
       </Field>
     </Stack>
