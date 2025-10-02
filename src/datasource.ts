@@ -12,6 +12,7 @@ import { MicrophoneManager } from './managers/MicrophoneManager';
 
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   baseUrl: string;
+  private instanceSettings: DataSourceInstanceSettings<MyDataSourceOptions>;
 
   // Manager instances
   private resourceManager: ResourceManager;
@@ -23,6 +24,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   constructor(instanceSettings: DataSourceInstanceSettings<MyDataSourceOptions>) {
     super(instanceSettings);
     this.baseUrl = instanceSettings.url!;
+    this.instanceSettings = instanceSettings;
 
     // Initialize managers
     this.resourceManager = new ResourceManager();
@@ -48,12 +50,15 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
     // Create a separate data stream for each target
     const targetDataStreams = options.targets.map((target) => {
-      if (target.inputMode === InputMode.Microphone) {
+      // Use datasource-level input mode if target doesn't specify one
+      const inputMode = target.inputMode || this.instanceSettings.jsonData.inputMode || InputMode.MIDI;
+
+      if (inputMode === InputMode.Microphone) {
         return this.microphoneManager.createMicrophoneStream(target.microphoneSettings);
       }
 
       if (!target.midiInput) {
-        throw new Error('MIDI input is required');
+        throw new Error('MIDI input is required for MIDI mode');
       }
 
       return this.midiInputManager.createMidiInputStream(target.midiInput, target);
@@ -102,6 +107,13 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         message: `Datasource test failed: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
+  }
+
+  /**
+   * Get the configured input mode for this datasource
+   */
+  getInputMode(): InputMode {
+    return this.instanceSettings.jsonData.inputMode || InputMode.MIDI;
   }
 
   /**

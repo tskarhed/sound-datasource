@@ -1,5 +1,5 @@
 import { CircularDataFrame, FieldType } from '@grafana/data';
-import { InputMode, MyQuery } from '../types';
+import { MidiInstrument, MyQuery } from '../types';
 import {
   MIDI_CONSTANTS,
   FREQUENCY_RANGES,
@@ -30,7 +30,7 @@ export class DataProcessor {
     dataFrame.name = target.midiInput || 'MIDI Input';
     dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
 
-    if (target.inputMode === InputMode.Drum) {
+    if (target.midiInstrument === MidiInstrument.Drum) {
       // Add drum fields in consistent order
       for (const instrumentName of DRUM_ORDER) {
         dataFrame.addField({ name: instrumentName, type: FieldType.number });
@@ -81,7 +81,7 @@ export class DataProcessor {
     const [status, note, velocity] = midiMessage.data;
     const messageType = status & 0xf0;
 
-    if (target?.inputMode === InputMode.Drum) {
+    if (target?.midiInstrument === MidiInstrument.Drum) {
       this.addDrumField(dataFrame, note, velocity, messageType);
     } else {
       this.addPianoField(dataFrame, note, velocity, messageType);

@@ -9,6 +9,13 @@ datasources:
     version: 1
     editable: true
     jsonData:
-      path: '/resources'
-    secureJsonData:
-      apiKey: 'api-key'
+      inputMode: 'midi'
+  - name: 'Microphone'
+    type: 'grafana-midi-datasource'
+    access: proxy
+    isDefault: false
+    orgId: 1
+    version: 1
+    editable: true
+    jsonData:
+      inputMode: 'microphone'

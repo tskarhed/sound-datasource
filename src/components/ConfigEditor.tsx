@@ -1,7 +1,7 @@
 import React, { ChangeEvent } from 'react';
-import { InlineField, Input, SecretInput } from '@grafana/ui';
+import { InlineField, Input, SecretInput, RadioButtonGroup } from '@grafana/ui';
 import { DataSourcePluginOptionsEditorProps } from '@grafana/data';
-import { MyDataSourceOptions, MySecureJsonData } from '../types';
+import { MyDataSourceOptions, MySecureJsonData, InputMode } from '../types';
 
 interface Props extends DataSourcePluginOptionsEditorProps<MyDataSourceOptions, MySecureJsonData> {}
 
@@ -43,8 +43,30 @@ export function ConfigEditor(props: Props) {
     });
   };
 
+  const onInputModeChange = (value: InputMode) => {
+    onOptionsChange({
+      ...options,
+      jsonData: {
+        ...jsonData,
+        inputMode: value,
+      },
+    });
+  };
+
+  const inputModeOptions = [
+    { label: 'MIDI', value: InputMode.MIDI },
+    { label: 'Microphone', value: InputMode.Microphone },
+  ];
+
   return (
     <>
+      <InlineField label="Input Mode" labelWidth={14} interactive tooltip={'Choose between MIDI or Microphone input'}>
+        <RadioButtonGroup
+          options={inputModeOptions}
+          value={jsonData.inputMode || InputMode.MIDI}
+          onChange={onInputModeChange}
+        />
+      </InlineField>
       <InlineField label="Path" labelWidth={14} interactive tooltip={'Json field returned to frontend'}>
         <Input
           id="config-editor-path"

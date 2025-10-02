@@ -1,4 +1,4 @@
-import { InputMode, MyQuery } from '../types';
+import { MidiInstrument, MyQuery } from '../types';
 import { ResourceManager } from './ResourceManager';
 import { InstrumentFactory } from '../instruments/InstrumentFactory';
 
@@ -23,14 +23,14 @@ export class AudioPlaybackManager {
 
     const [status, note, velocity] = event.data;
     const messageType = status & 0xf0;
-    const inputMode = target?.inputMode || InputMode.Piano;
+    const midiInstrument = target?.midiInstrument || MidiInstrument.Piano;
 
-    console.log(`MIDI: Note=${note}, Velocity=${velocity}, Mode=${inputMode}`);
+    console.log(`MIDI: Note=${note}, Velocity=${velocity}, Instrument=${midiInstrument}`);
 
     if (messageType === 0x90 || messageType === 0x80) {
       // NOTE_ON or NOTE_OFF
       try {
-        const instrument = await this.instrumentFactory.getInstrument(inputMode);
+        const instrument = await this.instrumentFactory.getInstrument(midiInstrument);
         await instrument.handleMidiMessage(event, target);
       } catch (error) {
         console.error('Failed to handle MIDI message:', error);
@@ -41,14 +41,14 @@ export class AudioPlaybackManager {
   /**
    * Get instrument settings for a specific mode
    */
-  getInstrumentSettings(mode: InputMode): Record<string, any> {
+  getInstrumentSettings(mode: MidiInstrument): Record<string, any> {
     return this.instrumentFactory.getInstrumentSettings(mode);
   }
 
   /**
    * Update instrument settings for a specific mode
    */
-  updateInstrumentSettings(mode: InputMode, settings: Record<string, any>): void {
+  updateInstrumentSettings(mode: MidiInstrument, settings: Record<string, any>): void {
     this.instrumentFactory.updateInstrumentSettings(mode, settings);
   }
 

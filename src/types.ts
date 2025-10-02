@@ -7,7 +7,7 @@ export interface MyQuery extends DataQuery {
   midiInput?: string;
   midiChannel?: number;
   midiNote?: number;
-  drumMode?: boolean; // Toggle between piano and drum sounds
+  midiInstrument?: MidiInstrument; // Piano or Drum for MIDI mode
 
   inputMode?: InputMode;
   // Needs typing to be [number, number], but it is not compatible with RangeSlider
@@ -38,14 +38,19 @@ export interface DrumSettings {
 }
 
 export enum InputMode {
+  MIDI = 'midi',
+  Microphone = 'microphone',
+}
+
+export enum MidiInstrument {
   Piano = 'piano',
   Drum = 'drum',
-  Microphone = 'microphone',
 }
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {
   midiChannel: 0,
-  inputMode: InputMode.Piano,
+  inputMode: InputMode.MIDI,
+  midiInstrument: MidiInstrument.Piano,
   fieldRange: [21, 108],
   microphoneSettings: {
     fftSize: 128,
@@ -81,6 +86,7 @@ export interface MidiEvent {
 export interface MyDataSourceOptions extends DataSourceJsonData {
   path?: string;
   midiInput?: string;
+  inputMode?: InputMode;
 }
 
 /**

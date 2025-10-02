@@ -2,24 +2,27 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Field, Stack, RadioButtonGroup, Input, RangeSlider } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { DEFAULT_QUERY, InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
+import { DEFAULT_QUERY, InputMode, MidiInstrument, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
 import { PianoEditor } from './PianoEditor';
 import { DrumEditor } from './DrumEditor';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
-export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props) {
-  const [inputMode, setInputMode] = useState<InputMode>(InputMode.Piano);
+export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasource }: Props) {
+  const [midiInstrument, setMidiInstrument] = useState<MidiInstrument>(MidiInstrument.Piano);
   const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
 
   const query = initialQuery ?? DEFAULT_QUERY;
 
+  // Get input mode from datasource configuration
+  const inputMode = datasource.getInputMode();
+
   // Sync local state with query changes
   useEffect(() => {
-    if (query.inputMode && query.inputMode !== inputMode) {
-      setInputMode(query.inputMode);
+    if (query.midiInstrument && query.midiInstrument !== midiInstrument) {
+      setMidiInstrument(query.midiInstrument);
     }
-  }, [query.inputMode, inputMode]);
+  }, [query.midiInstrument, midiInstrument]);
 
   // Request MIDI access
   useEffect(() => {
@@ -41,17 +44,17 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props
   useEffect(() => {
     console.log('Initializing microphone');
 
-    if (query.inputMode === InputMode.Microphone) {
+    if (inputMode === InputMode.Microphone) {
       // console.log('Initializing microphone');
       // const mic = new UserMedia();
       // mic.open();
     }
-  }, [query.inputMode]);
+  }, [inputMode]);
 
-  const onInputModeChange = useCallback(
-    (value: InputMode) => {
-      onChange({ ...query, inputMode: value });
-      setInputMode(value);
+  const onMidiInstrumentChange = useCallback(
+    (value: MidiInstrument) => {
+      onChange({ ...query, midiInstrument: value });
+      setMidiInstrument(value);
       onRunQuery();
     },
     [query, onChange, onRunQuery]
@@ -71,24 +74,28 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props
 
   return (
     <Stack gap={1} direction="column" width={50}>
-      <Field label="Input Mode">
-        <RadioButtonGroup
-          options={Object.values(InputMode).map((mode) => ({ label: mode, value: mode }))}
-          onChange={onInputModeChange}
-          value={inputMode}
-        />
-      </Field>
       {inputMode === InputMode.Microphone && (
         <MicrophoneSettingsForm
           settings={query.microphoneSettings ?? { fftSize: 128, minFrequency: 100, maxFrequency: 8000 }}
           onChange={handleMicrophoneSettingsChange}
         />
       )}
-      {inputMode === InputMode.Piano && (
-        <PianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
-      )}
-      {inputMode === InputMode.Drum && (
-        <DrumEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
+      {inputMode === InputMode.MIDI && (
+        <>
+          <Field label="MIDI Instrument">
+            <RadioButtonGroup
+              options={Object.values(MidiInstrument).map((instrument) => ({ label: instrument, value: instrument }))}
+              onChange={onMidiInstrumentChange}
+              value={midiInstrument}
+            />
+          </Field>
+          {midiInstrument === MidiInstrument.Piano && (
+            <PianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
+          )}
+          {midiInstrument === MidiInstrument.Drum && (
+            <DrumEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
+          )}
+        </>
       )}
     </Stack>
   );
