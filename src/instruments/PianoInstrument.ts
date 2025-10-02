@@ -10,6 +10,8 @@ import { ResourceManager } from '../managers/ResourceManager';
 export class PianoInstrument extends BaseInstrument {
   private piano: Tone.Sampler | null = null;
   private resourceManager: ResourceManager;
+  private compressor: Tone.Compressor | null = null;
+  private limiter: Tone.Limiter | null = null;
 
   constructor(resourceManager: ResourceManager) {
     super();
@@ -38,6 +40,17 @@ export class PianoInstrument extends BaseInstrument {
         ])
       );
 
+      // Create compressor to prevent clipping and reduce crackling
+      this.compressor = new Tone.Compressor({
+        threshold: -12, // More aggressive threshold
+        ratio: 8, // Higher ratio for more compression
+        attack: 0.001, // Faster attack to catch peaks
+        release: 0.05, // Faster release
+      });
+
+      // Create limiter to catch any remaining peaks
+      this.limiter = new Tone.Limiter(-3); // Hard limit at -3dB
+
       this.piano = new Tone.Sampler({
         urls: pianoUrls,
         release: this.settings.release,
@@ -48,9 +61,15 @@ export class PianoInstrument extends BaseInstrument {
         onerror: (error) => {
           console.error('Failed to load piano samples:', error);
         },
-      }).toDestination();
+      }).connect(this.compressor);
+
+      // Connect compressor to limiter to destination
+      this.compressor.connect(this.limiter);
+      this.limiter.toDestination();
 
       this.resourceManager.registerAudioObject(this.piano);
+      this.resourceManager.registerAudioObject(this.compressor);
+      this.resourceManager.registerAudioObject(this.limiter);
 
       // Wait for samples to load
       await Tone.loaded();
@@ -104,7 +123,9 @@ export class PianoInstrument extends BaseInstrument {
 
     try {
       if (isNoteOn && velocity > 0) {
-        this.piano.triggerAttack(noteName, undefined, normalizedVelocity);
+        // Apply velocity scaling to reduce overall volume and prevent clipping
+        const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
+        this.piano.triggerAttack(noteName, undefined, scaledVelocity);
       } else {
         this.piano.triggerRelease(noteName);
       }
@@ -129,7 +150,15 @@ export class PianoInstrument extends BaseInstrument {
     if (this.piano && !this.piano.disposed) {
       this.piano.dispose();
     }
+    if (this.compressor && !this.compressor.disposed) {
+      this.compressor.dispose();
+    }
+    if (this.limiter && !this.limiter.disposed) {
+      this.limiter.dispose();
+    }
     this.piano = null;
+    this.compressor = null;
+    this.limiter = null;
     this.initialized = false;
   }
 

@@ -10,6 +10,8 @@ import { ResourceManager } from '../managers/ResourceManager';
 export class DrumInstrument extends BaseInstrument {
   private drumkit: Tone.Sampler | null = null;
   private resourceManager: ResourceManager;
+  private compressor: Tone.Compressor | null = null;
+  private limiter: Tone.Limiter | null = null;
 
   constructor(resourceManager: ResourceManager) {
     super();
@@ -30,6 +32,17 @@ export class DrumInstrument extends BaseInstrument {
         this.drumkit.dispose();
       }
 
+      // Create compressor to prevent clipping and reduce crackling
+      this.compressor = new Tone.Compressor({
+        threshold: -12, // More aggressive threshold
+        ratio: 8, // Higher ratio for more compression
+        attack: 0.001, // Faster attack to catch peaks
+        release: 0.05, // Faster release
+      });
+
+      // Create limiter to catch any remaining peaks
+      this.limiter = new Tone.Limiter(-3); // Hard limit at -3dB
+
       this.drumkit = new Tone.Sampler({
         urls: DRUM_SAMPLE_URLS,
         attack: this.settings.attack,
@@ -41,9 +54,15 @@ export class DrumInstrument extends BaseInstrument {
         onerror: (error) => {
           console.warn('Drumkit sampler load error:', error);
         },
-      }).toDestination();
+      }).connect(this.compressor);
+
+      // Connect compressor to limiter to destination
+      this.compressor.connect(this.limiter);
+      this.limiter.toDestination();
 
       this.resourceManager.registerAudioObject(this.drumkit);
+      this.resourceManager.registerAudioObject(this.compressor);
+      this.resourceManager.registerAudioObject(this.limiter);
 
       // Wait for samples to load
       await Tone.loaded();
@@ -94,13 +113,16 @@ export class DrumInstrument extends BaseInstrument {
 
     try {
       await Tone.loaded();
-      this.drumkit.triggerAttackRelease(noteName, this.settings.duration, undefined, normalizedVelocity);
+      // Apply velocity scaling to reduce overall volume and prevent clipping
+      const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
+      this.drumkit.triggerAttackRelease(noteName, this.settings.duration, undefined, scaledVelocity);
       console.log(`🥁 DRUM SUCCESS: Played ${noteName}`);
     } catch (error) {
       console.warn(`🥁 DRUM FAILED: ${noteName} - ${error}`);
       // Fallback to kick drum
       try {
-        this.drumkit.triggerAttackRelease('C1', this.settings.duration, undefined, normalizedVelocity);
+        const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
+        this.drumkit.triggerAttackRelease('C1', this.settings.duration, undefined, scaledVelocity);
         console.log(`🥁 DRUM FALLBACK: Used C1 kick instead`);
       } catch (fallbackError) {
         console.warn(`🥁 DRUM FALLBACK FAILED:`, fallbackError);
@@ -124,7 +146,15 @@ export class DrumInstrument extends BaseInstrument {
     if (this.drumkit && !this.drumkit.disposed) {
       this.drumkit.dispose();
     }
+    if (this.compressor && !this.compressor.disposed) {
+      this.compressor.dispose();
+    }
+    if (this.limiter && !this.limiter.disposed) {
+      this.limiter.dispose();
+    }
     this.drumkit = null;
+    this.compressor = null;
+    this.limiter = null;
     this.initialized = false;
   }
 
