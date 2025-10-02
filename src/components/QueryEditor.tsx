@@ -2,13 +2,15 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Combobox, ComboboxOption, Field, RangeSlider, Stack, RadioButtonGroup, Input } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
+import { DEFAULT_QUERY, InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
-export function QueryEditor({ query, onChange, onRunQuery }: Props) {
+export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props) {
   const [inputMode, setInputMode] = useState<InputMode>(InputMode.Piano);
   const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
+
+  const query = initialQuery ?? DEFAULT_QUERY;
 
   // Sync local state with query changes
   useEffect(() => {
@@ -83,6 +85,10 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
     [query, onChange, onRunQuery]
   );
 
+  if (query === undefined) {
+    return <p>Query is undefined</p>;
+  }
+
   return (
     <Stack gap={1} direction="column" width={50}>
       <Field label="Input Mode">
@@ -127,12 +133,13 @@ const MicrophoneSettingsForm = (props: {
   settings: MicrophoneSettings;
   onChange: (settings: MicrophoneSettings) => void;
 }) => {
-  const [fftSize, setFftSize] = useState(props.settings.fftSize);
+  const { onChange, settings } = props;
+  const [fftSize, setFftSize] = useState(settings.fftSize);
   const handleFftSizeChange = useCallback(
     (fftSize: number) => {
-      props.onChange({ ...props.settings, fftSize });
+      onChange({ ...settings, fftSize });
     },
-    [props]
+    [onChange, settings]
   );
 
   const handleFrequencyRangeChange = useCallback(
@@ -141,9 +148,9 @@ const MicrophoneSettingsForm = (props: {
       if (!value) {
         value = [20, 20000];
       }
-      props.onChange({ ...props.settings, minFrequency: value[0], maxFrequency: value[1] });
+      onChange({ ...settings, minFrequency: value[0], maxFrequency: value[1] });
     },
-    [props]
+    [onChange, settings]
   );
 
   return (
@@ -160,7 +167,7 @@ const MicrophoneSettingsForm = (props: {
         <RangeSlider
           min={0}
           max={20000}
-          value={[props.settings.minFrequency || 20, props.settings.maxFrequency || 20000]}
+          value={[settings.minFrequency || 20, settings.maxFrequency || 20000]}
           //onChange={handleFrequencyRangeChange}
           onAfterChange={handleFrequencyRangeChange}
         />
