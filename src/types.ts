@@ -14,6 +14,8 @@ export interface MyQuery extends DataQuery {
   fieldRange?: number[];
 
   microphoneSettings?: MicrophoneSettings;
+  pianoSettings?: PianoSettings;
+  drumSettings?: DrumSettings;
 }
 
 export interface MicrophoneSettings {
@@ -21,6 +23,18 @@ export interface MicrophoneSettings {
   minFrequency?: number;
   maxFrequency?: number;
   numBins?: number;
+}
+
+export interface PianoSettings {
+  release?: number;
+  attack?: number;
+  sustain?: number;
+}
+
+export interface DrumSettings {
+  attack?: number;
+  release?: number;
+  duration?: string;
 }
 
 export enum InputMode {
@@ -38,6 +52,16 @@ export const DEFAULT_QUERY: Partial<MyQuery> = {
     minFrequency: 100,
     maxFrequency: 8000,
     numBins: 128,
+  },
+  pianoSettings: {
+    release: 2.0,
+    attack: 0.1,
+    sustain: 0.7,
+  },
+  drumSettings: {
+    attack: 0,
+    release: 1.5,
+    duration: '2n',
   },
 };
 

@@ -62,25 +62,37 @@ export const PIANO_SAMPLE_URLS = {
   C8: 'C8.mp3',
 } as const;
 
-// Drum Sample URLs
+// Drum Sample URLs - All available samples mapped
 export const DRUM_SAMPLE_URLS = {
+  // Core drum sounds (mapped in our piano-to-drum function)
   C1: 'kick.wav', // 36 - Kick
   D1: 'snare.wav', // 38 - Snare
   F1: 'floor_tom.wav', // 41 - Floor Tom
   'F#1': 'hihat_closed.wav', // 42 - Closed Hi-Hat
-  G1: 'floor_tom.wav', // 43 - High Floor Tom -> Floor Tom
   A1: 'tom.wav', // 45 - Tom
-  'A#1': 'hihat_closed.wav', // 46 - Open Hi-Hat -> Hi Hat
-  B1: 'tom.wav', // 47 - Low-Mid Tom -> Tom
-  C2: 'tom.wav', // 48 - Hi-Mid Tom -> Tom
   'C#2': 'crash.wav', // 49 - Crash
-  D2: 'tom.wav', // 50 - High Tom -> Tom
   'D#2': 'ride.wav', // 51 - Ride
-  A2: 'crash.wav', // 57 - Crash Cymbal 2 -> Crash
+
+  // Additional samples for variety
+  G1: 'floor_tom.wav', // 43 - High Floor Tom
+  'A#1': 'hihat_open.wav', // 46 - Open Hi-Hat
+  B1: 'tom.wav', // 47 - Low-Mid Tom
+  C2: 'tom.wav', // 48 - Hi-Mid Tom
+  D2: 'tom.wav', // 50 - High Tom
+  A2: 'ride_crash.wav', // 57 - Ride Crash (different from crash)
+
   // E-kit specific MIDI notes
-  'D#0': 'hihat_closed.wav', // 26 - Hi Hat edge
+  'D#0': 'hihat_mid.wav', // 26 - Hi Hat edge
   'G#1': 'hihat_closed.wav', // 44 - Hi Hat pedal
-  G2: 'crash.wav', // 55 - Crash
+  G2: 'ride_crash.wav', // 55 - Ride Crash
+
+  // Additional MIDI notes for more variety
+  E1: 'click.wav', // 40 - Click/Metronome
+  'G#0': 'click.wav', // 32 - Click/Metronome
+  B0: 'click.wav', // 35 - Click/Metronome
+  'C#1': 'click.wav', // 37 - Click/Metronome
+  'E#1': 'click.wav', // 39 - Click/Metronome
+  'G#2': 'click.wav', // 56 - Click/Metronome
 } as const;
 
 // Base URLs for samples

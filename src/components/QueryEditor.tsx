@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Combobox, ComboboxOption, Field, RangeSlider, Stack, RadioButtonGroup, Input } from '@grafana/ui';
+import { Field, Stack, RadioButtonGroup, Input, RangeSlider } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
 import { DEFAULT_QUERY, InputMode, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
+import { PianoEditor } from './PianoEditor';
+import { DrumEditor } from './DrumEditor';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
@@ -46,28 +48,6 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props
     }
   }, [query.inputMode]);
 
-  const onMidiInputChange = useCallback(
-    (value: ComboboxOption) => {
-      onChange({ ...query, midiInput: value.value });
-      onRunQuery();
-    },
-    [query, onChange, onRunQuery]
-  );
-
-  const handleFieldRangeChange = useCallback(
-    (value?: number[]) => {
-      // Fallback to default value if value is not provided
-      if (!value) {
-        value = [21, 108];
-      }
-      onChange({ ...query, fieldRange: value });
-      onRunQuery();
-    },
-    [query, onChange, onRunQuery]
-  );
-
-  const { midiInput } = query;
-
   const onInputModeChange = useCallback(
     (value: InputMode) => {
       onChange({ ...query, inputMode: value });
@@ -104,26 +84,11 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery }: Props
           onChange={handleMicrophoneSettingsChange}
         />
       )}
-      {inputMode !== InputMode.Microphone && (
-        <Field label="MIDI Input">
-          <Combobox
-            placeholder="Select MIDI Input"
-            options={midiInputs.map((input) => ({ value: input.name || input.id }))}
-            onChange={onMidiInputChange}
-            value={midiInput}
-          />
-        </Field>
-      )}
       {inputMode === InputMode.Piano && (
-        <Field label="Published field range">
-          <RangeSlider
-            min={21}
-            max={108}
-            value={query.fieldRange || [21, 108]}
-            //onChange={handleFieldRangeChange}
-            onAfterChange={handleFieldRangeChange}
-          />
-        </Field>
+        <PianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
+      )}
+      {inputMode === InputMode.Drum && (
+        <DrumEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
       )}
     </Stack>
   );
