@@ -129,3 +129,36 @@ export const DRUM_ORDER = ['Crash', 'Ride', 'Hi Hat', 'Tom', 'Floor Tom', 'Snare
 
 // Note names for MIDI note conversion
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+
+/**
+ * Convert MIDI note number to note name with octave
+ * @param midiNote MIDI note number (0-127)
+ * @returns Note name with octave (e.g., "C4", "F#3")
+ */
+export function midiNoteToNoteName(midiNote: number): string {
+  const octave = Math.floor(midiNote / 12) - 1; // MIDI note 60 = C4
+  const noteIndex = midiNote % 12;
+  return NOTE_NAMES[noteIndex] + octave;
+}
+
+/**
+ * Convert note name with octave to MIDI note number
+ * @param noteName Note name with octave (e.g., "C4", "F#3")
+ * @returns MIDI note number (0-127) or null if invalid
+ */
+export function noteNameToMidiNote(noteName: string): number | null {
+  const match = noteName.match(/^([A-G]#?)(-?\d+)$/);
+  if (!match) {
+    return null;
+  }
+
+  const [, note, octaveStr] = match;
+  const octave = parseInt(octaveStr, 10);
+  const noteIndex = NOTE_NAMES.indexOf(note as any);
+
+  if (noteIndex === -1) {
+    return null;
+  }
+
+  return (octave + 1) * 12 + noteIndex;
+}

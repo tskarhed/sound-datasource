@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { Field, Combobox, ComboboxOption, RangeSlider } from '@grafana/ui';
 import { MyQuery } from '../types';
+import { midiNoteToNoteName } from '../utils/constants';
 
 interface PianoEditorProps {
   query: MyQuery;
@@ -24,6 +25,14 @@ export const PianoEditor: React.FC<PianoEditorProps> = ({ query, onChange, onRun
       if (!value) {
         value = [21, 108];
       }
+
+      // Ensure min is always smaller than max
+      const [min, max] = value;
+      if (min >= max) {
+        // If min >= max, swap them
+        value = [max, min];
+      }
+
       onChange({ ...query, fieldRange: value });
       onRunQuery();
     },
@@ -41,8 +50,19 @@ export const PianoEditor: React.FC<PianoEditorProps> = ({ query, onChange, onRun
         />
       </Field>
 
-      <Field label="Published field range">
-        <RangeSlider min={21} max={108} value={query.fieldRange || [21, 108]} onAfterChange={handleFieldRangeChange} />
+      <Field
+        label="Published field range"
+        description={`${midiNoteToNoteName(query.fieldRange?.[0] || 21)} to ${midiNoteToNoteName(
+          query.fieldRange?.[1] || 108
+        )}`}
+      >
+        <RangeSlider
+          min={21}
+          max={108}
+          value={query.fieldRange || [21, 108]}
+          onAfterChange={handleFieldRangeChange}
+          formatTooltipResult={(value) => midiNoteToNoteName(value)}
+        />
       </Field>
     </div>
   );
