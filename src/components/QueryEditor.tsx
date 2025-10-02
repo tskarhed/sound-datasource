@@ -5,6 +5,7 @@ import { DataSource } from '../datasource';
 import { DEFAULT_QUERY, InputMode, MidiInstrument, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
 import { PianoEditor } from './PianoEditor';
 import { DrumEditor } from './DrumEditor';
+import { SynthPianoEditor } from './SynthPianoEditor';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
@@ -94,6 +95,9 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
           )}
           {midiInstrument === MidiInstrument.Drum && (
             <DrumEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
+          )}
+          {midiInstrument === MidiInstrument.SynthPiano && (
+            <SynthPianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
           )}
         </>
       )}

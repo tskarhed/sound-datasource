@@ -16,6 +16,7 @@ export interface MyQuery extends DataQuery {
   microphoneSettings?: MicrophoneSettings;
   pianoSettings?: PianoSettings;
   drumSettings?: DrumSettings;
+  synthPianoSettings?: SynthPianoSettings;
 }
 
 export interface MicrophoneSettings {
@@ -37,6 +38,31 @@ export interface DrumSettings {
   duration?: string;
 }
 
+export interface SynthPianoSettings {
+  waveform?: SynthWaveform;
+  attack?: number;
+  decay?: number;
+  sustain?: number;
+  release?: number;
+  filterCutoff?: number;
+  filterResonance?: number;
+  filterType?: FilterType;
+}
+
+export enum SynthWaveform {
+  Sine = 'sine',
+  Square = 'square',
+  Sawtooth = 'sawtooth',
+  Triangle = 'triangle',
+}
+
+export enum FilterType {
+  Lowpass = 'lowpass',
+  Highpass = 'highpass',
+  Bandpass = 'bandpass',
+  Notch = 'notch',
+}
+
 export enum InputMode {
   MIDI = 'midi',
   Microphone = 'microphone',
@@ -45,6 +71,7 @@ export enum InputMode {
 export enum MidiInstrument {
   Piano = 'piano',
   Drum = 'drum',
+  SynthPiano = 'synthPiano',
 }
 
 export const DEFAULT_QUERY: Partial<MyQuery> = {
@@ -67,6 +94,16 @@ export const DEFAULT_QUERY: Partial<MyQuery> = {
     attack: 0,
     release: 1.5,
     duration: '2n',
+  },
+  synthPianoSettings: {
+    waveform: SynthWaveform.Sine,
+    attack: 0.1,
+    decay: 0.2,
+    sustain: 0.7,
+    release: 1.0,
+    filterCutoff: 1000,
+    filterResonance: 1,
+    filterType: FilterType.Lowpass,
   },
 };
 
