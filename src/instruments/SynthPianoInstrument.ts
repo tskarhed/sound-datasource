@@ -1,25 +1,21 @@
 import * as Tone from 'tone';
-import { BaseInstrument } from './Instrument';
-import { MyQuery, SynthWaveform, FilterType } from '../types';
-import { MIDI_CONSTANTS, NOTE_NAMES } from '../utils/constants';
+import { PianoBaseInstrument } from './PianoBaseInstrument';
+import { SynthWaveform, FilterType } from '../types';
 import { ResourceManager } from '../managers/ResourceManager';
+import { SynthPianoEditor } from '../components/editors/SynthPianoEditor';
 
 /**
  * Synthesizer piano instrument with waveform selection, envelope, and filter controls
  */
-export class SynthPianoInstrument extends BaseInstrument {
+export class SynthPianoInstrument extends PianoBaseInstrument {
   private synth: Tone.Synth | null = null;
   private filter: Tone.Filter | null = null;
   private envelope: Tone.Envelope | null = null;
-  private resourceManager: ResourceManager;
   private activeNotes: Map<number, Tone.Synth> = new Map();
   private maxPolyphony = 8; // Limit simultaneous voices
-  private compressor: Tone.Compressor | null = null;
-  private limiter: Tone.Limiter | null = null;
 
   constructor(resourceManager: ResourceManager) {
-    super();
-    this.resourceManager = resourceManager;
+    super(resourceManager);
     this.settings = {
       waveform: SynthWaveform.Sine,
       attack: 0.1,
@@ -39,16 +35,10 @@ export class SynthPianoInstrument extends BaseInstrument {
       // Dispose any existing instances
       this.dispose();
 
-      // Create compressor to prevent clipping and reduce crackling
-      this.compressor = new Tone.Compressor({
-        threshold: -12, // More aggressive threshold
-        ratio: 8, // Higher ratio for more compression
-        attack: 0.001, // Faster attack to catch peaks
-        release: 0.05, // Faster release
-      });
-
-      // Create limiter to catch any remaining peaks
-      this.limiter = new Tone.Limiter(-3); // Hard limit at -3dB
+      // Setup audio chain using base class method
+      const { compressor, limiter } = this.setupAudioChain();
+      this.compressor = compressor;
+      this.limiter = limiter;
 
       // Create filter
       this.filter = new Tone.Filter({
@@ -78,15 +68,9 @@ export class SynthPianoInstrument extends BaseInstrument {
         },
       }).connect(this.filter);
 
-      // Connect compressor to limiter to destination
-      this.compressor.connect(this.limiter);
-      this.limiter.toDestination();
-
       this.resourceManager.registerAudioObject(this.synth);
       this.resourceManager.registerAudioObject(this.filter);
       this.resourceManager.registerAudioObject(this.envelope);
-      this.resourceManager.registerAudioObject(this.compressor);
-      this.resourceManager.registerAudioObject(this.limiter);
 
       this.initialized = true;
       console.log('Synth piano instrument initialized successfully');
@@ -96,26 +80,7 @@ export class SynthPianoInstrument extends BaseInstrument {
     }
   }
 
-  async handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery): Promise<void> {
-    if (!event.data || event.data.length < 3) {
-      return;
-    }
-
-    // Apply settings from query if provided
-    if (target?.synthPianoSettings) {
-      this.updateSettings(target.synthPianoSettings);
-    }
-
-    const [status, note, velocity] = event.data;
-    const messageType = status & 0xf0;
-
-    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
-      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
-      await this.playNote(note, velocity, isNoteOn);
-    }
-  }
-
-  private async playNote(midiNote: number, velocity: number, isNoteOn: boolean): Promise<void> {
+  protected async playNote(midiNote: number, velocity: number, isNoteOn: boolean): Promise<void> {
     if (!this.synth || !this.filter || !this.envelope || !this.compressor || !this.limiter) {
       console.warn('Synth piano not initialized');
       return;
@@ -124,7 +89,6 @@ export class SynthPianoInstrument extends BaseInstrument {
     await this.ensureAudioInitialized();
 
     const noteName = this.midiNoteToNoteName(midiNote);
-    const normalizedVelocity = velocity / MIDI_CONSTANTS.MAX_VELOCITY;
 
     try {
       if (isNoteOn && velocity > 0) {
@@ -163,8 +127,8 @@ export class SynthPianoInstrument extends BaseInstrument {
         this.activeNotes.set(midiNote, noteSynth);
         this.resourceManager.registerAudioObject(noteSynth);
 
-        // Apply velocity scaling to reduce overall volume and prevent clipping
-        const scaledVelocity = normalizedVelocity * 0.5; // More aggressive volume reduction
+        // Apply velocity scaling using base class method
+        const scaledVelocity = this.scaleVelocity(velocity);
         noteSynth.triggerAttack(noteName, undefined, scaledVelocity);
       } else {
         // Release the specific note
@@ -185,23 +149,16 @@ export class SynthPianoInstrument extends BaseInstrument {
     }
   }
 
-  private async ensureAudioInitialized(): Promise<void> {
-    if (Tone.getContext().state !== 'running') {
-      await Tone.start();
-    }
+  protected async ensureAudioInitialized(): Promise<void> {
+    await super.ensureAudioInitialized();
 
     // Optimize audio context for better performance with multiple voices
+    const Tone = await import('tone');
     const context = Tone.getContext();
     if (context && context.state === 'running') {
       // Log audio context state for debugging
       console.log('Audio context optimized for polyphony');
     }
-  }
-
-  private midiNoteToNoteName(midiNote: number): string {
-    const octave = Math.floor(midiNote / 12) - 1; // MIDI note 60 = C4
-    const noteIndex = midiNote % 12;
-    return NOTE_NAMES[noteIndex] + octave;
   }
 
   dispose(): void {
@@ -223,20 +180,17 @@ export class SynthPianoInstrument extends BaseInstrument {
     if (this.envelope && !this.envelope.disposed) {
       this.envelope.dispose();
     }
-    if (this.compressor && !this.compressor.disposed) {
-      this.compressor.dispose();
-    }
-    if (this.limiter && !this.limiter.disposed) {
-      this.limiter.dispose();
-    }
 
     this.synth = null;
     this.filter = null;
     this.envelope = null;
-    this.compressor = null;
-    this.limiter = null;
+
+    // Use base class method for audio chain disposal
+    this.disposeAudioChain();
     this.initialized = false;
   }
+
+  static EditorComponent = SynthPianoEditor;
 
   updateSettings(settings: Record<string, any>): void {
     super.updateSettings(settings);

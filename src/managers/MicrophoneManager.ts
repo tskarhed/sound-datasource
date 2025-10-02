@@ -1,8 +1,7 @@
 import { Observable, Subject, of, catchError } from 'rxjs';
-import { DataQueryResponse, LoadingState } from '@grafana/data';
+import { DataQueryResponse, LoadingState, CircularDataFrame, FieldType } from '@grafana/data';
 import * as Tone from 'tone';
 import { MicrophoneSettings } from '../types';
-import { DataProcessor } from '../processors/DataProcessor';
 import { ResourceManager } from './ResourceManager';
 import { AUDIO_CONSTANTS, FREQUENCY_RANGES } from '../utils/constants';
 
@@ -11,12 +10,10 @@ import { AUDIO_CONSTANTS, FREQUENCY_RANGES } from '../utils/constants';
  * Separates microphone input logic from the main DataSource class
  */
 export class MicrophoneManager {
-  private dataProcessor: DataProcessor;
   private resourceManager: ResourceManager;
   private audioInitialized = false;
 
-  constructor(dataProcessor: DataProcessor, resourceManager: ResourceManager) {
-    this.dataProcessor = dataProcessor;
+  constructor(resourceManager: ResourceManager) {
     this.resourceManager = resourceManager;
   }
 
@@ -26,7 +23,7 @@ export class MicrophoneManager {
   createMicrophoneStream(microphoneSettings?: MicrophoneSettings): Observable<DataQueryResponse> {
     console.log('Creating microphone stream with settings:', microphoneSettings);
 
-    const dataFrame = this.dataProcessor.createMicrophoneDataFrame();
+    const dataFrame = this.createMicrophoneDataFrame();
     const microphoneStream = new Subject<DataQueryResponse>();
 
     this.initializeMicrophoneStream(dataFrame, microphoneStream, microphoneSettings);
@@ -121,7 +118,7 @@ export class MicrophoneManager {
     };
 
     // Add frequency bins
-    this.dataProcessor.addLinearFrequencyBins(
+    this.addLinearFrequencyBins(
       dataFrame,
       fft,
       fftValues,
@@ -131,6 +128,50 @@ export class MicrophoneManager {
     );
 
     dataFrame.add(row);
+  }
+
+  /**
+   * Create a data frame for microphone input
+   */
+  private createMicrophoneDataFrame(): CircularDataFrame {
+    const dataFrame = new CircularDataFrame({
+      capacity: AUDIO_CONSTANTS.DEFAULT_CAPACITY,
+    });
+
+    dataFrame.name = 'Microphone Input';
+    dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+
+    return dataFrame;
+  }
+
+  /**
+   * Add linear frequency bins to microphone data frame
+   */
+  private addLinearFrequencyBins(
+    dataFrame: CircularDataFrame,
+    fft: any, // Tone.FFT
+    fftValues: Float32Array,
+    row: Record<string, number>,
+    minFrequency: number = FREQUENCY_RANGES.MIN_DEFAULT,
+    maxFrequency: number = FREQUENCY_RANGES.MAX_DEFAULT
+  ): void {
+    for (let i = 0; i < fftValues.length; i++) {
+      const frequency = fft.getFrequencyOfIndex(i);
+      if (frequency < minFrequency || frequency > maxFrequency) {
+        continue;
+      }
+
+      const fieldName = `${Math.round(frequency)}Hz`;
+
+      // Add field if it doesn't exist
+      if (!dataFrame.fields.find((field) => field.name === fieldName)) {
+        dataFrame.addField({ name: fieldName, type: FieldType.number });
+      }
+
+      // Handle -Infinity values
+      const dbValue = fftValues[i];
+      row[fieldName] = dbValue === -Infinity ? AUDIO_CONSTANTS.MIN_DB_VALUE : dbValue;
+    }
   }
 
   /**

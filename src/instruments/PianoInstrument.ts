@@ -1,21 +1,17 @@
 import * as Tone from 'tone';
-import { BaseInstrument } from './Instrument';
-import { MyQuery } from '../types';
-import { MIDI_CONSTANTS, PIANO_SAMPLE_URLS, NOTE_NAMES } from '../utils/constants';
+import { PianoBaseInstrument } from './PianoBaseInstrument';
+import { PIANO_SAMPLE_URLS } from '../utils/constants';
 import { ResourceManager } from '../managers/ResourceManager';
+import { PianoEditor } from '../components/editors/PianoEditor';
 
 /**
  * Piano instrument with its own MIDI handling and settings
  */
-export class PianoInstrument extends BaseInstrument {
+export class PianoInstrument extends PianoBaseInstrument {
   private piano: Tone.Sampler | null = null;
-  private resourceManager: ResourceManager;
-  private compressor: Tone.Compressor | null = null;
-  private limiter: Tone.Limiter | null = null;
 
   constructor(resourceManager: ResourceManager) {
-    super();
-    this.resourceManager = resourceManager;
+    super(resourceManager);
     this.settings = {
       release: 2.0,
       sustain: 0.7,
@@ -40,16 +36,10 @@ export class PianoInstrument extends BaseInstrument {
         ])
       );
 
-      // Create compressor to prevent clipping and reduce crackling
-      this.compressor = new Tone.Compressor({
-        threshold: -12, // More aggressive threshold
-        ratio: 8, // Higher ratio for more compression
-        attack: 0.001, // Faster attack to catch peaks
-        release: 0.05, // Faster release
-      });
-
-      // Create limiter to catch any remaining peaks
-      this.limiter = new Tone.Limiter(-3); // Hard limit at -3dB
+      // Setup audio chain using base class method
+      const { compressor, limiter } = this.setupAudioChain();
+      this.compressor = compressor;
+      this.limiter = limiter;
 
       this.piano = new Tone.Sampler({
         urls: pianoUrls,
@@ -63,13 +53,7 @@ export class PianoInstrument extends BaseInstrument {
         },
       }).connect(this.compressor);
 
-      // Connect compressor to limiter to destination
-      this.compressor.connect(this.limiter);
-      this.limiter.toDestination();
-
       this.resourceManager.registerAudioObject(this.piano);
-      this.resourceManager.registerAudioObject(this.compressor);
-      this.resourceManager.registerAudioObject(this.limiter);
 
       // Wait for samples to load
       await Tone.loaded();
@@ -81,26 +65,7 @@ export class PianoInstrument extends BaseInstrument {
     }
   }
 
-  async handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery): Promise<void> {
-    if (!event.data || event.data.length < 3) {
-      return;
-    }
-
-    // Apply settings from query if provided
-    if (target?.pianoSettings) {
-      this.updateSettings(target.pianoSettings);
-    }
-
-    const [status, note, velocity] = event.data;
-    const messageType = status & 0xf0;
-
-    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
-      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
-      await this.playNote(note, velocity, isNoteOn);
-    }
-  }
-
-  private async playNote(midiNote: number, velocity: number, isNoteOn: boolean): Promise<void> {
+  protected async playNote(midiNote: number, velocity: number, isNoteOn: boolean): Promise<void> {
     if (!this.piano) {
       console.warn('Piano not initialized');
       return;
@@ -119,12 +84,11 @@ export class PianoInstrument extends BaseInstrument {
     await this.ensureAudioInitialized();
 
     const noteName = this.midiNoteToNoteName(midiNote);
-    const normalizedVelocity = velocity / MIDI_CONSTANTS.MAX_VELOCITY;
 
     try {
       if (isNoteOn && velocity > 0) {
-        // Apply velocity scaling to reduce overall volume and prevent clipping
-        const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
+        // Apply velocity scaling using base class method
+        const scaledVelocity = this.scaleVelocity(velocity);
         this.piano.triggerAttack(noteName, undefined, scaledVelocity);
       } else {
         this.piano.triggerRelease(noteName);
@@ -134,33 +98,18 @@ export class PianoInstrument extends BaseInstrument {
     }
   }
 
-  private async ensureAudioInitialized(): Promise<void> {
-    if (Tone.getContext().state !== 'running') {
-      await Tone.start();
-    }
-  }
-
-  private midiNoteToNoteName(midiNote: number): string {
-    const octave = Math.floor(midiNote / 12) - 1; // MIDI note 60 = C4
-    const noteIndex = midiNote % 12;
-    return NOTE_NAMES[noteIndex] + octave;
-  }
-
   dispose(): void {
     if (this.piano && !this.piano.disposed) {
       this.piano.dispose();
     }
-    if (this.compressor && !this.compressor.disposed) {
-      this.compressor.dispose();
-    }
-    if (this.limiter && !this.limiter.disposed) {
-      this.limiter.dispose();
-    }
     this.piano = null;
-    this.compressor = null;
-    this.limiter = null;
+
+    // Use base class method for audio chain disposal
+    this.disposeAudioChain();
     this.initialized = false;
   }
+
+  static EditorComponent = PianoEditor;
 
   updateSettings(settings: Record<string, any>): void {
     super.updateSettings(settings);

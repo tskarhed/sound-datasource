@@ -1,8 +1,17 @@
 import * as Tone from 'tone';
 import { BaseInstrument } from './Instrument';
 import { MyQuery } from '../types';
-import { MIDI_CONSTANTS, DRUM_SAMPLE_URLS, SAMPLE_BASE_URLS, NOTE_NAMES } from '../utils/constants';
+import {
+  MIDI_CONSTANTS,
+  DRUM_SAMPLE_URLS,
+  SAMPLE_BASE_URLS,
+  DRUM_MAPPING,
+  DRUM_ORDER,
+  AUDIO_CONSTANTS,
+} from '../utils/constants';
 import { ResourceManager } from '../managers/ResourceManager';
+import { CircularDataFrame, FieldType } from '@grafana/data';
+import { DrumEditor } from '../components/editors/DrumEditor';
 
 /**
  * Drum instrument with its own MIDI handling and settings
@@ -74,28 +83,6 @@ export class DrumInstrument extends BaseInstrument {
     }
   }
 
-  async handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery): Promise<void> {
-    if (!event.data || event.data.length < 3) {
-      return;
-    }
-
-    // Apply settings from query if provided
-    if (target?.drumSettings) {
-      this.updateSettings(target.drumSettings);
-    }
-
-    const [status, note, velocity] = event.data;
-    const messageType = status & 0xf0;
-
-    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
-      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
-
-      if (isNoteOn && velocity > 0) {
-        await this.playDrumSound(note, velocity);
-      }
-    }
-  }
-
   private async playDrumSound(midiNote: number, velocity: number): Promise<void> {
     console.log(`🥁 DRUM PLAY: MIDI note ${midiNote}, velocity ${velocity}`);
 
@@ -106,40 +93,191 @@ export class DrumInstrument extends BaseInstrument {
 
     await this.ensureAudioInitialized();
 
-    const noteName = this.midiNoteToNoteName(midiNote);
+    const noteName = this.getNoteName(midiNote);
+    const drumName = this.getDrumName(midiNote);
     const normalizedVelocity = velocity / MIDI_CONSTANTS.MAX_VELOCITY;
 
-    console.log(`🥁 DRUM TRIGGER: ${noteName} (MIDI ${midiNote}) with velocity ${normalizedVelocity}`);
+    console.log(`🥁 DRUM TRIGGER: ${drumName} (${noteName}) (MIDI ${midiNote}) with velocity ${normalizedVelocity}`);
 
     try {
       await Tone.loaded();
       // Apply velocity scaling to reduce overall volume and prevent clipping
       const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
       this.drumkit.triggerAttackRelease(noteName, this.settings.duration, undefined, scaledVelocity);
-      console.log(`🥁 DRUM SUCCESS: Played ${noteName}`);
+      console.log(`🥁 DRUM SUCCESS: Played ${drumName} (${noteName})`);
     } catch (error) {
-      console.warn(`🥁 DRUM FAILED: ${noteName} - ${error}`);
-      // Fallback to kick drum
-      try {
-        const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
-        this.drumkit.triggerAttackRelease('C1', this.settings.duration, undefined, scaledVelocity);
-        console.log(`🥁 DRUM FALLBACK: Used C1 kick instead`);
-      } catch (fallbackError) {
-        console.warn(`🥁 DRUM FALLBACK FAILED:`, fallbackError);
+      console.error(`🥁 DRUM FAILED: ${drumName} (${noteName}) - ${error}`);
+      // No fallback - let the error surface so we can fix the actual issue
+    }
+  }
+
+  /**
+   * Get drum name for a MIDI note number
+   * Maps MIDI note to drum name for series naming
+   * This is the single source of truth for drum mapping
+   */
+  getDrumName(midiNote: number): string {
+    // First check if we have a specific mapping for this note
+    if (DRUM_MAPPING[midiNote]) {
+      return DRUM_MAPPING[midiNote];
+    }
+
+    // Map all other notes to drum names based on note position within octave
+    const noteInOctave = midiNote % 12;
+
+    // Map each note in the octave to a different drum
+    const drumMapping = [
+      'Kick', // 0 - C
+      'Snare', // 1 - C#
+      'Floor Tom', // 2 - D
+      'Hi Hat', // 3 - D#
+      'Tom', // 4 - E
+      'Crash', // 5 - F
+      'Ride', // 6 - F#
+      'Floor Tom', // 7 - G (variation)
+      'Hi Hat', // 8 - G# (Open Hi-Hat)
+      'Tom', // 9 - A (variation)
+      'Tom', // 10 - A# (variation)
+      'Tom', // 11 - B (variation)
+    ];
+
+    return drumMapping[noteInOctave];
+  }
+
+  /**
+   * Check if a MIDI note is mapped to a drum instrument
+   */
+  isDrumNoteMapped(midiNote: number): boolean {
+    return midiNote in DRUM_MAPPING;
+  }
+
+  /**
+   * Map piano note to drum if needed
+   * Used for converting piano MIDI notes to drum equivalents
+   */
+  mapPianoToDrum(pianoNote: number): number {
+    const noteInOctave = pianoNote % 12;
+
+    switch (noteInOctave) {
+      case 0: // C
+      case 1: // C#
+        return 36; // Kick
+
+      case 2: // D
+      case 3: // D#
+        return 38; // Snare
+
+      case 4: // E
+      case 5: // F
+        return 42; // Hi Hat
+
+      case 6: // F#
+      case 7: // G
+        return 45; // Tom
+
+      case 8: // G#
+        return 41; // Floor Tom
+
+      case 9: // A
+        return 51; // Ride
+
+      case 10: // A#
+      case 11: // B
+        return 49; // Crash
+
+      default:
+        return 42; // Default to Hi Hat
+    }
+  }
+
+  /**
+   * Get note name for a MIDI note number
+   * Maps MIDI note to note name for Tone.Sampler
+   * Uses consistent mapping with drum names
+   */
+  private getNoteName(midiNote: number): string {
+    // Get the drum name first to ensure consistency
+    const drumName = this.getDrumName(midiNote);
+
+    // Map drum name to corresponding note name for Tone.Sampler
+    const instrumentToNote: Record<string, string> = {
+      Kick: 'C1',
+      Snare: 'D1',
+      'Floor Tom': 'F1',
+      'Hi Hat': 'F#1',
+      Tom: 'A1',
+      Crash: 'C#2',
+      Ride: 'D#2',
+    };
+
+    return instrumentToNote[drumName];
+  }
+
+  /**
+   * Create a data frame with drum-specific fields
+   */
+  createDataFrame(target: MyQuery): CircularDataFrame {
+    const dataFrame = new CircularDataFrame({
+      capacity: AUDIO_CONSTANTS.DEFAULT_CAPACITY,
+    });
+
+    dataFrame.name = target.midiInput || 'Drum MIDI Input';
+    dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
+
+    // Add drum fields in consistent order
+    for (const instrumentName of DRUM_ORDER) {
+      dataFrame.addField({ name: instrumentName, type: FieldType.number });
+    }
+
+    return dataFrame;
+  }
+
+  /**
+   * Process MIDI message, handle audio playback, and publish data to the stream
+   */
+  async processMidiMessageAndPublish(
+    event: MIDIMessageEvent,
+    dataFrame: CircularDataFrame,
+    target?: MyQuery
+  ): Promise<void> {
+    if (!event.data || event.data.length < 3) {
+      dataFrame.add({ time: Date.now() });
+      return;
+    }
+
+    // Apply settings from query if provided
+    if (target?.instrumentSettings) {
+      this.updateSettings(target.instrumentSettings);
+    }
+
+    const [status, note, velocity] = event.data;
+    const messageType = status & 0xf0;
+
+    // Handle audio playback
+    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
+      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
+
+      if (isNoteOn && velocity > 0) {
+        await this.playDrumSound(note, velocity);
       }
     }
-  }
 
-  private async ensureAudioInitialized(): Promise<void> {
-    if (Tone.getContext().state !== 'running') {
-      await Tone.start();
+    // Process data for the stream
+    let drumNote = note;
+
+    // Map piano note to drum if needed
+    if (!this.isDrumNoteMapped(note)) {
+      drumNote = this.mapPianoToDrum(note);
     }
-  }
 
-  private midiNoteToNoteName(midiNote: number): string {
-    const octave = Math.floor(midiNote / 12) - 1; // MIDI note 60 = C4
-    const noteIndex = midiNote % 12;
-    return NOTE_NAMES[noteIndex] + octave;
+    const instrumentName = this.getDrumName(drumNote);
+    if (instrumentName) {
+      const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
+      dataFrame.add({ time: Date.now(), [instrumentName]: value });
+    } else {
+      // Add empty row for unmapped notes
+      dataFrame.add({ time: Date.now() });
+    }
   }
 
   dispose(): void {
@@ -157,6 +295,8 @@ export class DrumInstrument extends BaseInstrument {
     this.limiter = null;
     this.initialized = false;
   }
+
+  static EditorComponent = DrumEditor;
 
   updateSettings(settings: Record<string, any>): void {
     super.updateSettings(settings);

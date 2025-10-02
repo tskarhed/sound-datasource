@@ -14,9 +14,7 @@ export interface MyQuery extends DataQuery {
   fieldRange?: number[];
 
   microphoneSettings?: MicrophoneSettings;
-  pianoSettings?: PianoSettings;
-  drumSettings?: DrumSettings;
-  synthPianoSettings?: SynthPianoSettings;
+  instrumentSettings?: Record<string, any>; // Generic instrument settings
 }
 
 export interface MicrophoneSettings {
@@ -24,29 +22,6 @@ export interface MicrophoneSettings {
   minFrequency?: number;
   maxFrequency?: number;
   numBins?: number;
-}
-
-export interface PianoSettings {
-  release?: number;
-  attack?: number;
-  sustain?: number;
-}
-
-export interface DrumSettings {
-  attack?: number;
-  release?: number;
-  duration?: string;
-}
-
-export interface SynthPianoSettings {
-  waveform?: SynthWaveform;
-  attack?: number;
-  decay?: number;
-  sustain?: number;
-  release?: number;
-  filterCutoff?: number;
-  filterResonance?: number;
-  filterType?: FilterType;
 }
 
 export enum SynthWaveform {
@@ -85,25 +60,10 @@ export const DEFAULT_QUERY: Partial<MyQuery> = {
     maxFrequency: 8000,
     numBins: 128,
   },
-  pianoSettings: {
-    release: 2.0,
+  instrumentSettings: {
+    // Default settings that work for all instruments
     attack: 0.1,
-    sustain: 0.7,
-  },
-  drumSettings: {
-    attack: 0,
-    release: 1.5,
-    duration: '2n',
-  },
-  synthPianoSettings: {
-    waveform: SynthWaveform.Sine,
-    attack: 0.1,
-    decay: 0.2,
-    sustain: 0.7,
     release: 1.0,
-    filterCutoff: 1000,
-    filterResonance: 1,
-    filterType: FilterType.Lowpass,
   },
 };
 

@@ -62,37 +62,16 @@ export const PIANO_SAMPLE_URLS = {
   C8: 'C8.mp3',
 } as const;
 
-// Drum Sample URLs - All available samples mapped
+// Drum Sample URLs - All available samples mapped by note name
 export const DRUM_SAMPLE_URLS = {
-  // Core drum sounds (mapped in our piano-to-drum function)
-  C1: 'kick.wav', // 36 - Kick
-  D1: 'snare.wav', // 38 - Snare
-  F1: 'floor_tom.wav', // 41 - Floor Tom
-  'F#1': 'hihat_closed.wav', // 42 - Closed Hi-Hat
-  A1: 'tom.wav', // 45 - Tom
-  'C#2': 'crash.wav', // 49 - Crash
-  'D#2': 'ride.wav', // 51 - Ride
-
-  // Additional samples for variety
-  G1: 'floor_tom.wav', // 43 - High Floor Tom
-  'A#1': 'hihat_open.wav', // 46 - Open Hi-Hat
-  B1: 'tom.wav', // 47 - Low-Mid Tom
-  C2: 'tom.wav', // 48 - Hi-Mid Tom
-  D2: 'tom.wav', // 50 - High Tom
-  A2: 'ride_crash.wav', // 57 - Ride Crash (different from crash)
-
-  // E-kit specific MIDI notes
-  'D#0': 'hihat_mid.wav', // 26 - Hi Hat edge
-  'G#1': 'hihat_closed.wav', // 44 - Hi Hat pedal
-  G2: 'ride_crash.wav', // 55 - Ride Crash
-
-  // Additional MIDI notes for more variety
-  E1: 'click.wav', // 40 - Click/Metronome
-  'G#0': 'click.wav', // 32 - Click/Metronome
-  B0: 'click.wav', // 35 - Click/Metronome
-  'C#1': 'click.wav', // 37 - Click/Metronome
-  'E#1': 'click.wav', // 39 - Click/Metronome
-  'G#2': 'click.wav', // 56 - Click/Metronome
+  // Core drum sounds mapped by note name
+  C1: 'kick.wav', // Kick
+  D1: 'snare.wav', // Snare
+  F1: 'floor_tom.wav', // Floor Tom
+  'F#1': 'hihat_closed.wav', // Hi Hat
+  A1: 'tom.wav', // Tom
+  'C#2': 'crash.wav', // Crash
+  'D#2': 'ride.wav', // Ride
 } as const;
 
 // Base URLs for samples
@@ -126,6 +105,32 @@ export const DRUM_MAPPING: Record<number, string> = {
 
 // Drum order for consistent field ordering
 export const DRUM_ORDER = ['Crash', 'Ride', 'Hi Hat', 'Tom', 'Floor Tom', 'Snare', 'Kick'] as const;
+
+// Mapping from sample names to instrument names for consistent series naming
+export const SAMPLE_TO_INSTRUMENT_MAPPING: Record<string, string> = {
+  C1: 'Kick',
+  D1: 'Snare',
+  F1: 'Floor Tom',
+  'F#1': 'Hi Hat',
+  A1: 'Tom',
+  'C#2': 'Crash',
+  'D#2': 'Ride',
+  G1: 'Floor Tom',
+  'A#1': 'Hi Hat',
+  B1: 'Tom',
+  C2: 'Tom',
+  D2: 'Tom',
+  A2: 'Crash',
+  'D#0': 'Hi Hat',
+  'G#1': 'Hi Hat',
+  G2: 'Crash',
+  E1: 'Kick',
+  'G#0': 'Kick',
+  B0: 'Kick',
+  'C#1': 'Kick',
+  'E#1': 'Kick',
+  'G#2': 'Kick',
+} as const;
 
 // Note names for MIDI note conversion
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;

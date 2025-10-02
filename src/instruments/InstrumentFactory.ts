@@ -3,7 +3,7 @@ import { PianoInstrument } from './PianoInstrument';
 import { DrumInstrument } from './DrumInstrument';
 import { SynthPianoInstrument } from './SynthPianoInstrument';
 import { ResourceManager } from '../managers/ResourceManager';
-import { MidiInstrument } from '../types';
+import { MidiInstrument, MyQuery } from '../types';
 
 /**
  * Factory for creating and managing instrument instances
@@ -17,16 +17,22 @@ export class InstrumentFactory {
   }
 
   /**
-   * Get or create an instrument for the specified mode
+   * Get the appropriate instrument for a target query
    */
-  async getInstrument(mode: MidiInstrument): Promise<Instrument> {
-    if (!this.instruments.has(mode)) {
-      const instrument = this.createInstrument(mode);
-      await instrument.initialize();
-      this.instruments.set(mode, instrument);
+  getInstrumentForTarget(target: MyQuery): Instrument {
+    const mode = target.midiInstrument || MidiInstrument.Piano;
+
+    // Return existing instrument if available, otherwise create a new one
+    if (this.instruments.has(mode)) {
+      return this.instruments.get(mode)!;
     }
 
-    return this.instruments.get(mode)!;
+    // Create and initialize instrument synchronously for immediate use
+    const instrument = this.createInstrument(mode);
+    // Note: We don't await initialization here as it's async
+    // The instrument will be initialized when first used
+    this.instruments.set(mode, instrument);
+    return instrument;
   }
 
   /**
@@ -46,39 +52,6 @@ export class InstrumentFactory {
   }
 
   /**
-   * Get all available instrument modes
-   */
-  getAvailableModes(): MidiInstrument[] {
-    return [MidiInstrument.Piano, MidiInstrument.Drum, MidiInstrument.SynthPiano];
-  }
-
-  /**
-   * Check if an instrument is initialized for the specified mode
-   */
-  isInstrumentInitialized(mode: MidiInstrument): boolean {
-    const instrument = this.instruments.get(mode);
-    return instrument ? instrument.isInitialized() : false;
-  }
-
-  /**
-   * Get settings for a specific instrument
-   */
-  getInstrumentSettings(mode: MidiInstrument): Record<string, any> {
-    const instrument = this.instruments.get(mode);
-    return instrument ? instrument.getSettings() : {};
-  }
-
-  /**
-   * Update settings for a specific instrument
-   */
-  updateInstrumentSettings(mode: MidiInstrument, settings: Record<string, any>): void {
-    const instrument = this.instruments.get(mode);
-    if (instrument) {
-      instrument.updateSettings(settings);
-    }
-  }
-
-  /**
    * Dispose of all instruments
    */
   dispose(): void {
@@ -86,16 +59,5 @@ export class InstrumentFactory {
       instrument.dispose();
     }
     this.instruments.clear();
-  }
-
-  /**
-   * Dispose of a specific instrument
-   */
-  disposeInstrument(mode: MidiInstrument): void {
-    const instrument = this.instruments.get(mode);
-    if (instrument) {
-      instrument.dispose();
-      this.instruments.delete(mode);
-    }
   }
 }

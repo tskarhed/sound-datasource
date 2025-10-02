@@ -1,13 +1,22 @@
 import { MyQuery } from '../types';
+import { CircularDataFrame } from '@grafana/data';
+import { ComponentType } from 'react';
 
 /**
  * Base interface for all instruments
  */
 export interface Instrument {
+  EditorComponent: ComponentType<InstrumentEditorProps>;
+
   /**
-   * Handle a MIDI message for this instrument
+   * Process MIDI message, handle audio playback, and publish data to the stream
    */
-  handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery): Promise<void>;
+  processMidiMessageAndPublish(event: MIDIMessageEvent, dataFrame: CircularDataFrame, target?: MyQuery): Promise<void>;
+
+  /**
+   * Create a data frame with appropriate fields for this instrument
+   */
+  createDataFrame(target: MyQuery): CircularDataFrame;
 
   /**
    * Initialize the instrument
@@ -36,13 +45,29 @@ export interface Instrument {
 }
 
 /**
+ * Props interface for instrument editor components
+ */
+export interface InstrumentEditorProps {
+  query: MyQuery;
+  onChange: (query: MyQuery) => void;
+  onRunQuery: () => void;
+}
+
+/**
  * Base class for all instruments
  */
 export abstract class BaseInstrument implements Instrument {
+  EditorComponent: ComponentType<InstrumentEditorProps> = () => null;
+
   protected initialized = false;
   protected settings: Record<string, any> = {};
 
-  abstract handleMidiMessage(event: MIDIMessageEvent, target?: MyQuery): Promise<void>;
+  abstract processMidiMessageAndPublish(
+    event: MIDIMessageEvent,
+    dataFrame: CircularDataFrame,
+    target?: MyQuery
+  ): Promise<void>;
+  abstract createDataFrame(target: MyQuery): CircularDataFrame;
   abstract initialize(): Promise<void>;
   abstract dispose(): void;
 
@@ -56,5 +81,15 @@ export abstract class BaseInstrument implements Instrument {
 
   updateSettings(settings: Record<string, any>): void {
     this.settings = { ...this.settings, ...settings };
+  }
+
+  /**
+   * Ensure audio context is initialized
+   */
+  protected async ensureAudioInitialized(): Promise<void> {
+    const Tone = await import('tone');
+    if (Tone.getContext().state !== 'running') {
+      await Tone.start();
+    }
   }
 }

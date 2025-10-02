@@ -3,9 +3,6 @@ import { Field, Stack, RadioButtonGroup, Input, RangeSlider } from '@grafana/ui'
 import { QueryEditorProps } from '@grafana/data';
 import { DataSource } from '../datasource';
 import { DEFAULT_QUERY, InputMode, MidiInstrument, MicrophoneSettings, MyDataSourceOptions, MyQuery } from '../types';
-import { PianoEditor } from './PianoEditor';
-import { DrumEditor } from './DrumEditor';
-import { SynthPianoEditor } from './SynthPianoEditor';
 
 type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
@@ -69,6 +66,8 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
     [query, onChange, onRunQuery]
   );
 
+  const InstrumentEditor = datasource.getInstrumentForTarget(query).EditorComponent;
+
   if (query === undefined) {
     return <p>Query is undefined</p>;
   }
@@ -90,15 +89,8 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
               value={midiInstrument}
             />
           </Field>
-          {midiInstrument === MidiInstrument.Piano && (
-            <PianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
-          )}
-          {midiInstrument === MidiInstrument.Drum && (
-            <DrumEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
-          )}
-          {midiInstrument === MidiInstrument.SynthPiano && (
-            <SynthPianoEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
-          )}
+
+          {InstrumentEditor && <InstrumentEditor query={query} onChange={onChange} onRunQuery={onRunQuery} />}
         </>
       )}
     </Stack>
