@@ -202,6 +202,8 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
       if (settings.waveform !== undefined) {
         this.synth.oscillator.type = settings.waveform;
       }
+      // Only update envelope settings on the main synth (used for new notes)
+      // This is safe since the main synth isn't currently playing
       if (settings.attack !== undefined) {
         this.synth.envelope.attack = settings.attack;
       }
@@ -216,24 +218,16 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
       }
     }
 
-    // Update all active note synths with new settings
+    // For active note synths, only update oscillator settings
+    // Don't change envelope settings on playing synths as it can cause artifacts
+    // and prevent proper note release
     for (const noteSynth of this.activeNotes.values()) {
       if (!noteSynth.disposed) {
         if (settings.waveform !== undefined) {
           noteSynth.oscillator.type = settings.waveform;
         }
-        if (settings.attack !== undefined) {
-          noteSynth.envelope.attack = settings.attack;
-        }
-        if (settings.decay !== undefined) {
-          noteSynth.envelope.decay = settings.decay;
-        }
-        if (settings.sustain !== undefined) {
-          noteSynth.envelope.sustain = settings.sustain;
-        }
-        if (settings.release !== undefined) {
-          noteSynth.envelope.release = settings.release;
-        }
+        // Intentionally not updating envelope settings on playing synths
+        // This prevents the sound from never stopping when settings change
       }
     }
 

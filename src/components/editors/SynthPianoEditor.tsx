@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Field, RangeSlider, Select } from '@grafana/ui';
 import { InstrumentEditorProps } from '../../instruments/Instrument';
 import { FieldRangeField } from '../shared/FieldRangeField';
@@ -12,6 +12,60 @@ export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEdit
     },
     [query, onChange, onRunQuery]
   );
+
+  // Validation functions for ADSR parameters
+  const validateADSRParam = useCallback((value: number, param: string): number => {
+    // ADSR time parameters must be > 0
+    const adsrTimeParams = ['attack', 'decay', 'release'];
+    if (adsrTimeParams.includes(param) && value <= 0) {
+      return 0.001; // Minimum valid value for Tone.js
+    }
+    return value;
+  }, []);
+
+  const validateSustainParam = useCallback((value: number): number => {
+    // Sustain must be between 0 and 1
+    if (value < 0) {
+      return 0;
+    }
+    if (value > 1) {
+      return 1;
+    }
+    return value;
+  }, []);
+
+  // Validate and fix invalid ADSR parameters to prevent Tone.js errors
+  useEffect(() => {
+    const currentSettings = query.instrumentSettings || {};
+    let hasChanges = false;
+    const validatedSettings = { ...currentSettings };
+
+    // Ensure ADSR parameters are greater than 0
+    const adsrParams = ['attack', 'decay', 'release'];
+    adsrParams.forEach((param) => {
+      const value = validatedSettings[param];
+      if (typeof value === 'number' && value <= 0) {
+        validatedSettings[param] = 0.001; // Minimum valid value for Tone.js
+        hasChanges = true;
+      }
+    });
+
+    // Ensure sustain is between 0 and 1
+    if (typeof validatedSettings.sustain === 'number') {
+      if (validatedSettings.sustain < 0) {
+        validatedSettings.sustain = 0;
+        hasChanges = true;
+      } else if (validatedSettings.sustain > 1) {
+        validatedSettings.sustain = 1;
+        hasChanges = true;
+      }
+    }
+
+    // Apply corrected settings if any changes were needed
+    if (hasChanges) {
+      onChange({ ...query, instrumentSettings: validatedSettings });
+    }
+  }, [query, onChange]);
 
   const currentSettings = query.instrumentSettings || {};
 
@@ -37,21 +91,27 @@ export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEdit
 
       <Field label="Attack" description="Attack time in seconds">
         <RangeSlider
-          min={0}
+          min={0.001}
           max={2}
           step={0.01}
           value={currentSettings.attack || 0.1}
-          onChange={(value) => updateInstrumentSettings('attack', value)}
+          onChange={(value) => {
+            const numValue = Array.isArray(value) ? value[0] : value;
+            updateInstrumentSettings('attack', validateADSRParam(numValue, 'attack'));
+          }}
         />
       </Field>
 
       <Field label="Decay" description="Decay time in seconds">
         <RangeSlider
-          min={0}
+          min={0.001}
           max={2}
           step={0.01}
           value={currentSettings.decay || 0.2}
-          onChange={(value) => updateInstrumentSettings('decay', value)}
+          onChange={(value) => {
+            const numValue = Array.isArray(value) ? value[0] : value;
+            updateInstrumentSettings('decay', validateADSRParam(numValue, 'decay'));
+          }}
         />
       </Field>
 
@@ -61,17 +121,23 @@ export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEdit
           max={1}
           step={0.01}
           value={currentSettings.sustain || 0.7}
-          onChange={(value) => updateInstrumentSettings('sustain', value)}
+          onChange={(value) => {
+            const numValue = Array.isArray(value) ? value[0] : value;
+            updateInstrumentSettings('sustain', validateSustainParam(numValue));
+          }}
         />
       </Field>
 
       <Field label="Release" description="Release time in seconds">
         <RangeSlider
-          min={0}
+          min={0.001}
           max={5}
           step={0.01}
           value={currentSettings.release || 1.0}
-          onChange={(value) => updateInstrumentSettings('release', value)}
+          onChange={(value) => {
+            const numValue = Array.isArray(value) ? value[0] : value;
+            updateInstrumentSettings('release', validateADSRParam(numValue, 'release'));
+          }}
         />
       </Field>
 
