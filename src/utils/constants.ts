@@ -77,7 +77,7 @@ export const DRUM_SAMPLE_URLS = {
 // Base URLs for samples
 export const SAMPLE_BASE_URLS = {
   PIANO: 'https://tonejs.github.io/audio/salamander/',
-  DRUMS: 'public/plugins/grafana-midi-datasource/static/samples/',
+  DRUMS: 'public/plugins/tskarhed-sound-datasource/static/samples/',
 } as const;
 
 // Drum mapping for e-kit and standard GM

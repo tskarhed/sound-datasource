@@ -208,7 +208,7 @@ jobs:
       - name: Docker logs
         if: ${{ always() && steps.run-tests.outcome == 'failure' }}
         run: |
-          docker logs grafana-midi-datasource >& grafana-server.log
+          docker logs tskarhed-sound-datasource >& grafana-server.log
 
       - name: Stop grafana docker
         run: docker compose down

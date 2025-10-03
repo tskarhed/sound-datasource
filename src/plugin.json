@@ -1,15 +1,17 @@
 {
   "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
   "type": "datasource",
-  "name": "MIDI",
-  "id": "grafana-midi-datasource",
+  "name": "Sound",
+  "id": "tskarhed-sound-datasource",
   "metrics": true,
+  "streaming": true,
+  "state": "alpha",
   "info": {
-    "description": "",
+    "description": "Play your MIDI instrument or microphone input in Grafana",
     "author": {
-      "name": "Grafana"
+      "name": "Tobias Skarhed"
     },
-    "keywords": ["datasource"],
+    "keywords": ["datasource", "sound", "microphone", "midi"],
     "logos": {
       "small": "img/logo.svg",
       "large": "img/logo.svg"
