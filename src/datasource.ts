@@ -4,7 +4,9 @@ import {
   DataQueryResponse,
   DataSourceApi,
   DataSourceInstanceSettings,
+  LegacyMetricFindQueryOptions,
   LoadingState,
+  MetricFindValue,
 } from '@grafana/data';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY, InputMode } from './types';
@@ -116,6 +118,17 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         message: `Datasource test failed: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
+  }
+
+  async metricFindQuery(query: any, options?: LegacyMetricFindQueryOptions): Promise<MetricFindValue[]> {
+    // Return list of available MIDI inputs
+    if (this.isMidiSupported()) {
+      const access = await navigator.requestMIDIAccess();
+      const inputs = Array.from(access.inputs.values());
+      return inputs.map((input) => ({ text: input.name || '', value: input.name || '' }));
+    }
+
+    return [];
   }
 
   /**

@@ -56,6 +56,7 @@ export interface InstrumentEditorProps {
   query: MyQuery;
   onChange: (query: MyQuery) => void;
   onRunQuery: () => void;
+  midiInputs: MIDIInput[];
 }
 
 /**

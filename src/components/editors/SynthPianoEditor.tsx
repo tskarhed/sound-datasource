@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect } from 'react';
-import { Field, RangeSlider, Select } from '@grafana/ui';
+import { Field, RangeSlider, Select, Combobox, ComboboxOption } from '@grafana/ui';
 import { InstrumentEditorProps } from '../../instruments/Instrument';
 import { FieldRangeField } from '../shared/FieldRangeField';
 
-export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEditorProps) {
+export function SynthPianoEditor({ query, onChange, onRunQuery, midiInputs }: InstrumentEditorProps) {
   const updateInstrumentSettings = useCallback(
     (key: string, value: any) => {
       const newSettings = { ...query.instrumentSettings, [key]: value };
@@ -69,8 +69,29 @@ export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEdit
 
   const currentSettings = query.instrumentSettings || {};
 
+  const handleMidiInputChange = useCallback(
+    (option: ComboboxOption) => {
+      onChange({ ...query, midiInput: option?.value || '' });
+      onRunQuery();
+    },
+    [query, onChange, onRunQuery]
+  );
+
+  const options = midiInputs.map((input) => ({
+    label: input.name || input.id,
+    value: input.name || input.id,
+  }));
+
   return (
     <>
+      <Field label="MIDI Input" description="Select the MIDI input device">
+        <Combobox
+          placeholder="Select MIDI Input"
+          options={options}
+          value={query.midiInput}
+          onChange={handleMidiInputChange}
+        />
+      </Field>
       <FieldRangeField
         value={currentSettings.fieldRange}
         onChange={(range) => updateInstrumentSettings('fieldRange', range)}

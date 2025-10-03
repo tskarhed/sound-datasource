@@ -8,7 +8,7 @@ type Props = QueryEditorProps<DataSource, MyQuery, MyDataSourceOptions>;
 
 export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasource }: Props) {
   const [midiInstrument, setMidiInstrument] = useState<MidiInstrument>(MidiInstrument.Piano);
-  //const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
+  const [midiInputs, setMidiInputs] = useState<MIDIInput[]>([]);
 
   const query = initialQuery ?? DEFAULT_QUERY;
 
@@ -22,7 +22,18 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
     }
   }, [query.midiInstrument, midiInstrument]);
 
-  // Request MIDI access
+  // Request MIDI access and fetch MIDI inputs
+  const fetchMidiInputs = useCallback(async () => {
+    try {
+      if ('requestMIDIAccess' in navigator) {
+        const access = await navigator.requestMIDIAccess();
+        const inputs = Array.from(access.inputs.values());
+        setMidiInputs(inputs);
+      }
+    } catch (error) {
+      console.error('Failed to access MIDI inputs:', error);
+    }
+  }, []);
 
   useEffect(() => {
     console.log('Initializing microphone');
@@ -32,7 +43,12 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
       // const mic = new UserMedia();
       // mic.open();
     }
-  }, [inputMode]);
+
+    // Fetch MIDI inputs for MIDI mode
+    if (inputMode === InputMode.MIDI) {
+      fetchMidiInputs();
+    }
+  }, [inputMode, fetchMidiInputs]);
 
   const onMidiInstrumentChange = useCallback(
     (value: MidiInstrument) => {
@@ -77,7 +93,7 @@ export function QueryEditor({ query: initialQuery, onChange, onRunQuery, datasou
             />
           </Field>
 
-          <InstrumentEditor query={query} onChange={onChange} onRunQuery={onRunQuery} />
+          <InstrumentEditor query={query} onChange={onChange} onRunQuery={onRunQuery} midiInputs={midiInputs} />
         </>
       )}
     </Stack>
