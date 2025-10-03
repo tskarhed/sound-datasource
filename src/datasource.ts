@@ -135,9 +135,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     const dataFrame = instrument.createDataFrame(target);
     const midiMessageStream = new Subject<MIDIMessageEvent>();
 
-    this.initializeMidiInput(midiInput, midiMessageStream, target);
+    // Create a response subject for publishing initial empty state
+    const responseSubject = new Subject<DataQueryResponse>();
 
-    return midiMessageStream.pipe(
+    // Set up stream processing
+    const midiProcessingStream = midiMessageStream.pipe(
       mergeMap(async (event) => {
         // Ensure instrument is initialized before processing
         if (!instrument.isInitialized()) {
@@ -163,6 +165,30 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
         });
       })
     );
+
+    // Initialize MIDI input and emit initial empty state
+    this.initializeMidiInput(midiInput, midiMessageStream, target, () => {
+      // Add an initial empty row to establish the time field
+      const initialRow: Record<string, any> = {
+        time: Date.now(),
+      };
+
+      // Add null values for all other fields
+      for (let i = 1; i < dataFrame.fields.length; i++) {
+        initialRow[dataFrame.fields[i].name] = null;
+      }
+
+      dataFrame.add(initialRow);
+
+      // Emit initial empty response
+      responseSubject.next({
+        data: [dataFrame],
+        state: LoadingState.Done,
+      });
+    });
+
+    // Merge the initial response with the MIDI processing stream
+    return merge(responseSubject.asObservable(), midiProcessingStream);
   }
 
   /**
@@ -171,7 +197,8 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private async initializeMidiInput(
     midiInput: string,
     midiMessageStream: Subject<MIDIMessageEvent>,
-    target: MyQuery
+    target: MyQuery,
+    onInitialized?: () => void
   ): Promise<void> {
     try {
       const access = await navigator.requestMIDIAccess();
@@ -196,6 +223,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
       };
 
       console.log(`MIDI input ${midiInput} initialized successfully`);
+
+      // Call onInitialized callback if provided
+      if (onInitialized) {
+        onInitialized();
+      }
     } catch (error) {
       console.error('Failed to initialize MIDI input:', error);
       midiMessageStream.error(error);
