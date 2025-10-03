@@ -1,28 +1,16 @@
 import React from 'react';
-import { Field, Combobox, ComboboxOption } from '@grafana/ui';
 import { InstrumentEditorProps } from '../../instruments/Instrument';
+import { MidiInputField } from '../shared/MidiInputField';
 
 export function DrumEditor({ query, onChange, onRunQuery, midiInputs }: InstrumentEditorProps) {
-  const handleMidiInputChange = (option: ComboboxOption) => {
+  const handleMidiInputChange = (option: any) => {
     onChange({ ...query, midiInput: option?.value || '' });
     onRunQuery();
   };
 
-  const options = midiInputs.map((input) => ({
-    label: input.name || input.id,
-    value: input.name || input.id,
-  }));
-
   return (
     <>
-      <Field label="MIDI Input" description="Select the MIDI input device">
-        <Combobox
-          placeholder="Select MIDI Input"
-          options={options}
-          value={query.midiInput}
-          onChange={handleMidiInputChange}
-        />
-      </Field>
+      <MidiInputField midiInputs={midiInputs} value={query.midiInput} onChange={handleMidiInputChange} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
-import { Field, Combobox, ComboboxOption } from '@grafana/ui';
 import { InstrumentEditorProps } from '../../instruments/Instrument';
 import { FieldRangeField } from '../shared/FieldRangeField';
+import { MidiInputField } from '../shared/MidiInputField';
 
 export function PianoEditor({ query, onChange, onRunQuery, midiInputs }: InstrumentEditorProps) {
   const updateInstrumentSettings = useCallback(
@@ -14,7 +14,7 @@ export function PianoEditor({ query, onChange, onRunQuery, midiInputs }: Instrum
   );
 
   const handleMidiInputChange = useCallback(
-    (option: ComboboxOption) => {
+    (option: any) => {
       onChange({ ...query, midiInput: option?.value || '' });
       onRunQuery();
     },
@@ -22,21 +22,10 @@ export function PianoEditor({ query, onChange, onRunQuery, midiInputs }: Instrum
   );
 
   const currentSettings = query.instrumentSettings || {};
-  const options = midiInputs.map((input) => ({
-    label: input.name || input.id,
-    value: input.name || input.id,
-  }));
 
   return (
     <>
-      <Field label="MIDI Input" description="Select the MIDI input device">
-        <Combobox
-          placeholder="Select MIDI Input"
-          options={options}
-          value={query.midiInput}
-          onChange={handleMidiInputChange}
-        />
-      </Field>
+      <MidiInputField midiInputs={midiInputs} value={query.midiInput} onChange={handleMidiInputChange} />
       <FieldRangeField
         value={currentSettings.fieldRange}
         onChange={(range) => updateInstrumentSettings('fieldRange', range)}

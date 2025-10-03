@@ -8,6 +8,7 @@ import {
   LoadingState,
   MetricFindValue,
 } from '@grafana/data';
+import { getTemplateSrv } from '@grafana/runtime';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY, InputMode } from './types';
 import { merge, Observable, Subject, of, catchError, mergeMap } from 'rxjs';
@@ -121,11 +122,22 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   }
 
   async metricFindQuery(query: any, options?: LegacyMetricFindQueryOptions): Promise<MetricFindValue[]> {
-    // Return list of available MIDI inputs
+    // Always return MIDI inputs regardless of the query
+    // This means QueryVariable will work regardless of what the user types
     if (this.isMidiSupported()) {
-      const access = await navigator.requestMIDIAccess();
-      const inputs = Array.from(access.inputs.values());
-      return inputs.map((input) => ({ text: input.name || '', value: input.name || '' }));
+      try {
+        const access = await navigator.requestMIDIAccess();
+        const inputs = Array.from(access.inputs.values());
+
+        const results = inputs.map((input) => ({
+          text: input.name || `MIDI Device ${input.id}`,
+        }));
+
+        return results;
+      } catch (error) {
+        console.error('Failed to access MIDI inputs:', error);
+        return [];
+      }
     }
 
     return [];
@@ -149,7 +161,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    * Create a MIDI input stream for a specific target
    */
   private createMidiInputStream(midiInput: string, target: MyQuery): Observable<DataQueryResponse> {
-    console.log('Creating MIDI input stream for:', midiInput);
+    // Interpolate template variables if present
+    const interpolatedMidiInput = getTemplateSrv().replace(midiInput);
+    console.log('Creating MIDI input stream for:', interpolatedMidiInput);
 
     // Get the appropriate instrument for this target
     const instrument = this.instrumentFactory.getInstrumentForTarget(target);
@@ -188,7 +202,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     );
 
     // Initialize MIDI input and emit initial empty state
-    this.initializeMidiInput(midiInput, midiMessageStream, target, () => {
+    this.initializeMidiInput(interpolatedMidiInput, midiMessageStream, target, () => {
       // Add an initial empty row to establish the time field
       const initialRow: Record<string, any> = {
         time: Date.now(),
@@ -214,6 +228,7 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
 
   /**
    * Initialize MIDI input and set up event handlers
+   * @param midiInput - MIDI input name (can include template variables if already interpolated)
    */
   private async initializeMidiInput(
     midiInput: string,
