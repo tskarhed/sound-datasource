@@ -1,77 +1,81 @@
 import * as Tone from 'tone';
 import { BaseInstrument } from './Instrument';
 import { MyQuery } from '../types';
-import {
-  MIDI_CONSTANTS,
-  DRUM_SAMPLE_URLS,
-  SAMPLE_BASE_URLS,
-  DRUM_MAPPING,
-  DRUM_ORDER,
-  AUDIO_CONSTANTS,
-} from '../utils/constants';
+import { MIDI_CONSTANTS, SAMPLE_BASE_URLS, DRUM_ORDER, AUDIO_CONSTANTS } from '../utils/constants';
 import { ResourceManager } from '../managers/ResourceManager';
 import { CircularDataFrame, FieldType } from '@grafana/data';
 import { DrumEditor } from '../components/editors/DrumEditor';
 
 /**
- * Drum instrument with its own MIDI handling and settings
+ * Simplified drum instrument using Tone.Player for minimal overhead
  */
 export class DrumInstrument extends BaseInstrument {
-  private drumkit: Tone.Sampler | null = null;
+  EditorComponent = DrumEditor;
+
+  private players: Map<string, Tone.Player> = new Map();
   private resourceManager: ResourceManager;
-  private compressor: Tone.Compressor | null = null;
-  private limiter: Tone.Limiter | null = null;
+
+  // Simplified mapping based on available samples
+  private drumSamples = {
+    35: 'kick.wav', // Kick Drum 2
+    36: 'kick.wav', // Kick Drum 1
+    37: 'snare.wav', // Side Stick
+    38: 'snare.wav', // Snare Drum 1
+    39: 'snare.wav', // Hand Clap
+    40: 'snare.wav', // Snare Drum 2
+    41: 'tom.wav', // Low Tom
+    42: 'hihat_closed.wav', // Closed Hi Hat
+    43: 'tom.wav', // Low Tom
+    44: 'hihat_closed.wav', // Pedal Hi Hat
+    45: 'tom.wav', // Mid Tom
+    46: 'hihat_open.wav', // Open Hi Hat
+    47: 'tom.wav', // Mid Tom
+    48: 'floor_tom.wav', // High Tom
+    49: 'crash.wav', // Crash Cymbal 1
+    50: 'floor_tom.wav', // High Tom
+    51: 'ride.wav', // Ride Cymbal 1
+    52: 'crash.wav', // Chinese Cymbal
+    53: 'ride.wav', // Ride Bell
+    54: 'ride_crash.wav', // Tambourine
+    55: 'crash.wav', // Splash Cymbal
+    56: 'ride_crash.wav', // Cowbell
+    57: 'crash.wav', // Crash Cymbal 2
+    58: 'ride_crash.wav', // Vibra Slap
+    59: 'ride.wav', // Ride Cymbal 2
+  };
 
   constructor(resourceManager: ResourceManager) {
     super();
     this.resourceManager = resourceManager;
-    this.settings = {
-      attack: 0,
-      release: 1.5,
-      duration: '2n', // Note duration for triggerAttackRelease
-    };
+    this.settings = {};
   }
 
   async initialize(): Promise<void> {
     try {
-      console.log('Initializing drum instrument...');
+      console.log('Initializing simplified drum instrument...');
 
-      // Dispose any existing drumkit instance
-      if (this.drumkit && !this.drumkit.disposed) {
-        this.drumkit.dispose();
-      }
-
-      // Create compressor to prevent clipping and reduce crackling
-      this.compressor = new Tone.Compressor({
-        threshold: -12, // More aggressive threshold
-        ratio: 8, // Higher ratio for more compression
-        attack: 0.001, // Faster attack to catch peaks
-        release: 0.05, // Faster release
+      // Dispose any existing players
+      this.players.forEach((player) => {
+        if (!player.disposed) {
+          player.dispose();
+        }
       });
+      this.players.clear();
 
-      // Create limiter to catch any remaining peaks
-      this.limiter = new Tone.Limiter(-3); // Hard limit at -3dB
-
-      this.drumkit = new Tone.Sampler({
-        urls: DRUM_SAMPLE_URLS,
-        attack: this.settings.attack,
-        release: this.settings.release,
-        baseUrl: SAMPLE_BASE_URLS.DRUMS,
-        onload: () => {
-          console.log('Drumkit sampler loaded successfully');
-        },
-        onerror: (error) => {
-          console.warn('Drumkit sampler load error:', error);
-        },
-      }).connect(this.compressor);
-
-      // Connect compressor to limiter to destination
-      this.compressor.connect(this.limiter);
-      this.limiter.toDestination();
-
-      this.resourceManager.registerAudioObject(this.drumkit);
-      this.resourceManager.registerAudioObject(this.compressor);
-      this.resourceManager.registerAudioObject(this.limiter);
+      // Load all drum samples as Tone.Player instances
+      for (const [midiNote, filename] of Object.entries(this.drumSamples)) {
+        const player = new Tone.Player({
+          url: `${SAMPLE_BASE_URLS.DRUMS}${filename}`,
+          onload: () => {
+            console.log(`✅ DRUM: Sample ${filename} loaded successfully`);
+          },
+          onerror: (error) => {
+            console.error(`❌ DRUM: Failed to load sample ${filename}:`, error);
+          },
+        }).toDestination();
+        this.players.set(midiNote, player);
+        this.resourceManager.registerAudioObject(player);
+      }
 
       // Wait for samples to load
       await Tone.loaded();
@@ -84,133 +88,154 @@ export class DrumInstrument extends BaseInstrument {
   }
 
   private async playDrumSound(midiNote: number, velocity: number): Promise<void> {
-    console.log(`🥁 DRUM PLAY: MIDI note ${midiNote}, velocity ${velocity}`);
-
-    if (!this.drumkit || velocity === 0) {
-      console.warn(`🥁 DRUM BLOCKED: drumkit=${!!this.drumkit}, velocity=${velocity}`);
+    if (velocity === 0) {
       return;
+    }
+
+    let player = this.players.get(midiNote.toString());
+
+    // If no player exists for this MIDI note, create one dynamically
+    if (!player) {
+      const Tone = await import('tone');
+      const sampleFile = this.getSampleForMidiNote(midiNote);
+      if (sampleFile) {
+        player = new Tone.Player({
+          url: `${SAMPLE_BASE_URLS.DRUMS}${sampleFile}`,
+          onload: () => {
+            console.log(`✅ DRUM: Dynamic sample ${sampleFile} loaded for MIDI ${midiNote}`);
+          },
+          onerror: (error) => {
+            console.error(`❌ DRUM: Failed to load dynamic sample ${sampleFile} for MIDI ${midiNote}:`, error);
+          },
+        }).toDestination();
+
+        this.players.set(midiNote.toString(), player);
+        this.resourceManager.registerAudioObject(player);
+
+        // Wait for the sample to load
+        await Tone.loaded();
+      } else {
+        console.warn(`🥁 DRUM: No sample file found for MIDI ${midiNote}`);
+        return;
+      }
     }
 
     await this.ensureAudioInitialized();
 
-    const noteName = this.getNoteName(midiNote);
-    const drumName = this.getDrumName(midiNote);
-    const normalizedVelocity = velocity / MIDI_CONSTANTS.MAX_VELOCITY;
-
-    console.log(`🥁 DRUM TRIGGER: ${drumName} (${noteName}) (MIDI ${midiNote}) with velocity ${normalizedVelocity}`);
-
-    try {
-      await Tone.loaded();
-      // Apply velocity scaling to reduce overall volume and prevent clipping
-      const scaledVelocity = normalizedVelocity * 0.6; // More aggressive volume reduction
-      this.drumkit.triggerAttackRelease(noteName, this.settings.duration, undefined, scaledVelocity);
-      console.log(`🥁 DRUM SUCCESS: Played ${drumName} (${noteName})`);
-    } catch (error) {
-      console.error(`🥁 DRUM FAILED: ${drumName} (${noteName}) - ${error}`);
-      // No fallback - let the error surface so we can fix the actual issue
+    // Check if player is loaded
+    if (!player.loaded) {
+      console.warn(`🥁 DRUM: Sample for MIDI ${midiNote} not yet loaded`);
+      return;
     }
+
+    // Check audio context state
+    const Tone = await import('tone');
+    const context = Tone.getContext();
+    console.log(`🔊 Audio context state: ${context.state}`);
+
+    // Set volume based on velocity (0-127 to -60dB to 0dB)
+    const volume = Tone.gainToDb(velocity / 127);
+    player.volume.value = volume;
+
+    // Get sample filename and drum name for logging
+    const sampleFilename = this.getSampleForMidiNote(midiNote);
+    const drumName = this.getDrumName(midiNote);
+
+    player.start();
+    console.log(`🥁 DRUM: Played MIDI ${midiNote} with velocity ${velocity}, volume ${player.volume.value}dB`);
+    console.log(`🥁 DRUM: Sample: ${sampleFilename}, Series: ${drumName}`);
+  }
+
+  /**
+   * Get sample file for a MIDI note number (cyclic fallback for unmapped notes)
+   */
+  private getSampleForMidiNote(midiNote: number): string | null {
+    // First check if it's directly mapped
+    if (this.drumSamples[midiNote as keyof typeof this.drumSamples]) {
+      return this.drumSamples[midiNote as keyof typeof this.drumSamples];
+    }
+
+    // For unmapped notes, cycle through available samples
+    const availableSamples = Object.values(this.drumSamples);
+    if (availableSamples.length > 0) {
+      const cycleIndex = midiNote % availableSamples.length;
+      return availableSamples[cycleIndex];
+    }
+
+    return null;
   }
 
   /**
    * Get drum name for a MIDI note number
-   * Maps MIDI note to drum name for series naming
-   * This is the single source of truth for drum mapping
+   * Simplified mapping based on available samples
    */
   getDrumName(midiNote: number): string {
-    // First check if we have a specific mapping for this note
-    if (DRUM_MAPPING[midiNote]) {
-      return DRUM_MAPPING[midiNote];
+    // Use the same cyclic logic as getSampleForMidiNote
+    const sampleFile = this.getSampleForMidiNote(midiNote);
+
+    // Map sample files to simple series names
+    const sampleToNameMap: Record<string, string> = {
+      'kick.wav': 'Kick',
+      'snare.wav': 'Snare',
+      'hihat_closed.wav': 'Hi Hat Closed',
+      'hihat_open.wav': 'Hi Hat Open',
+      'tom.wav': 'Tom',
+      'floor_tom.wav': 'Floor Tom',
+      'crash.wav': 'Crash',
+      'ride.wav': 'Ride',
+      'ride_crash.wav': 'Ride Crash',
+      'click.wav': 'Click',
+    };
+
+    if (sampleFile) {
+      return sampleToNameMap[sampleFile] || 'Unknown';
     }
 
-    // Map all other notes to drum names based on note position within octave
-    const noteInOctave = midiNote % 12;
-
-    // Map each note in the octave to a different drum
-    const drumMapping = [
-      'Kick', // 0 - C
-      'Snare', // 1 - C#
-      'Floor Tom', // 2 - D
-      'Hi Hat', // 3 - D#
-      'Tom', // 4 - E
-      'Crash', // 5 - F
-      'Ride', // 6 - F#
-      'Floor Tom', // 7 - G (variation)
-      'Hi Hat', // 8 - G# (Open Hi-Hat)
-      'Tom', // 9 - A (variation)
-      'Tom', // 10 - A# (variation)
-      'Tom', // 11 - B (variation)
-    ];
-
-    return drumMapping[noteInOctave];
+    return 'Unknown';
   }
 
   /**
    * Check if a MIDI note is mapped to a drum instrument
    */
   isDrumNoteMapped(midiNote: number): boolean {
-    return midiNote in DRUM_MAPPING;
+    return midiNote in this.drumSamples;
   }
 
   /**
    * Map piano note to drum if needed
-   * Used for converting piano MIDI notes to drum equivalents
+   * Simplified mapping for piano to drum conversion
    */
   mapPianoToDrum(pianoNote: number): number {
-    const noteInOctave = pianoNote % 12;
-
-    switch (noteInOctave) {
-      case 0: // C
-      case 1: // C#
-        return 36; // Kick
-
-      case 2: // D
-      case 3: // D#
-        return 38; // Snare
-
-      case 4: // E
-      case 5: // F
-        return 42; // Hi Hat
-
-      case 6: // F#
-      case 7: // G
-        return 45; // Tom
-
-      case 8: // G#
-        return 41; // Floor Tom
-
-      case 9: // A
-        return 51; // Ride
-
-      case 10: // A#
-      case 11: // B
-        return 49; // Crash
-
-      default:
-        return 42; // Default to Hi Hat
+    // For notes outside GM drum range (35-59), cycle through GM drums
+    if (pianoNote < 35 || pianoNote > 59) {
+      const gmDrumNotes = Object.keys(this.drumSamples)
+        .map(Number)
+        .sort((a, b) => a - b);
+      const cycleIndex = pianoNote % gmDrumNotes.length;
+      return gmDrumNotes[cycleIndex];
     }
-  }
 
-  /**
-   * Get note name for a MIDI note number
-   * Maps MIDI note to note name for Tone.Sampler
-   * Uses consistent mapping with drum names
-   */
-  private getNoteName(midiNote: number): string {
-    // Get the drum name first to ensure consistency
-    const drumName = this.getDrumName(midiNote);
+    // For notes within GM range, return as-is if mapped, otherwise map to closest
+    if (this.isDrumNoteMapped(pianoNote)) {
+      return pianoNote;
+    }
 
-    // Map drum name to corresponding note name for Tone.Sampler
-    const instrumentToNote: Record<string, string> = {
-      Kick: 'C1',
-      Snare: 'D1',
-      'Floor Tom': 'F1',
-      'Hi Hat': 'F#1',
-      Tom: 'A1',
-      Crash: 'C#2',
-      Ride: 'D#2',
-    };
+    // Find closest GM drum note
+    const gmDrumNotes = Object.keys(this.drumSamples)
+      .map(Number)
+      .sort((a, b) => a - b);
+    let closest = gmDrumNotes[0];
+    let minDistance = Math.abs(pianoNote - closest);
 
-    return instrumentToNote[drumName];
+    for (const note of gmDrumNotes) {
+      const distance = Math.abs(pianoNote - note);
+      if (distance < minDistance) {
+        minDistance = distance;
+        closest = note;
+      }
+    }
+
+    return closest;
   }
 
   /**
@@ -271,44 +296,22 @@ export class DrumInstrument extends BaseInstrument {
     }
 
     const instrumentName = this.getDrumName(drumNote);
-    if (instrumentName) {
-      const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
-      dataFrame.add({ time: Date.now(), [instrumentName]: value });
-    } else {
-      // Add empty row for unmapped notes
-      dataFrame.add({ time: Date.now() });
-    }
+    const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
+    dataFrame.add({ time: Date.now(), [instrumentName]: value });
   }
 
   dispose(): void {
-    if (this.drumkit && !this.drumkit.disposed) {
-      this.drumkit.dispose();
-    }
-    if (this.compressor && !this.compressor.disposed) {
-      this.compressor.dispose();
-    }
-    if (this.limiter && !this.limiter.disposed) {
-      this.limiter.dispose();
-    }
-    this.drumkit = null;
-    this.compressor = null;
-    this.limiter = null;
+    this.players.forEach((player) => {
+      if (!player.disposed) {
+        player.dispose();
+      }
+    });
+    this.players.clear();
     this.initialized = false;
   }
 
-  static EditorComponent = DrumEditor;
-
   updateSettings(settings: Record<string, any>): void {
     super.updateSettings(settings);
-
-    // Update drumkit sampler settings if initialized
-    if (this.drumkit && !this.drumkit.disposed) {
-      if (settings.attack !== undefined) {
-        this.drumkit.attack = settings.attack;
-      }
-      if (settings.release !== undefined) {
-        this.drumkit.release = settings.release;
-      }
-    }
+    // No settings to update for Tone.Player - it's much simpler!
   }
 }

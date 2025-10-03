@@ -103,8 +103,19 @@ export const DRUM_MAPPING: Record<number, string> = {
   57: 'Crash', // A2 - Crash Cymbal 2
 };
 
-// Drum order for consistent field ordering
-export const DRUM_ORDER = ['Crash', 'Ride', 'Hi Hat', 'Tom', 'Floor Tom', 'Snare', 'Kick'] as const;
+// Drum order for consistent field ordering - based on available samples only
+export const DRUM_ORDER = [
+  'Kick',
+  'Snare',
+  'Hi Hat Closed',
+  'Hi Hat Open',
+  'Tom',
+  'Floor Tom',
+  'Crash',
+  'Ride',
+  'Ride Crash',
+  'Click',
+] as const;
 
 // Mapping from sample names to instrument names for consistent series naming
 export const SAMPLE_TO_INSTRUMENT_MAPPING: Record<string, string> = {

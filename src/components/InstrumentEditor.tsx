@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { Field, Input, RangeSlider, Select } from '@grafana/ui';
+import { Field, RangeSlider, Select } from '@grafana/ui';
 import { MyQuery, MidiInstrument } from '../types';
 
 interface InstrumentEditorProps {

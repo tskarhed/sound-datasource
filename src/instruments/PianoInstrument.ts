@@ -8,14 +8,13 @@ import { PianoEditor } from '../components/editors/PianoEditor';
  * Piano instrument with its own MIDI handling and settings
  */
 export class PianoInstrument extends PianoBaseInstrument {
+  EditorComponent = PianoEditor;
   private piano: Tone.Sampler | null = null;
 
   constructor(resourceManager: ResourceManager) {
     super(resourceManager);
     this.settings = {
-      release: 2.0,
-      sustain: 0.7,
-      attack: 0.1,
+      fieldRange: [21, 108],
     };
   }
 
@@ -43,8 +42,6 @@ export class PianoInstrument extends PianoBaseInstrument {
 
       this.piano = new Tone.Sampler({
         urls: pianoUrls,
-        release: this.settings.release,
-        attack: this.settings.attack,
         onload: () => {
           console.log('Piano samples loaded successfully');
         },
@@ -113,15 +110,6 @@ export class PianoInstrument extends PianoBaseInstrument {
 
   updateSettings(settings: Record<string, any>): void {
     super.updateSettings(settings);
-
-    // Update piano sampler settings if initialized
-    if (this.piano && !this.piano.disposed) {
-      if (settings.release !== undefined) {
-        this.piano.release = settings.release;
-      }
-      if (settings.attack !== undefined) {
-        this.piano.attack = settings.attack;
-      }
-    }
+    // Piano sampler settings removed since they're no longer configurable
   }
 }

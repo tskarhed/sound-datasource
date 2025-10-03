@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { Field, RangeSlider, Select } from '@grafana/ui';
 import { InstrumentEditorProps } from '../../instruments/Instrument';
+import { FieldRangeField } from '../shared/FieldRangeField';
 
 export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEditorProps) {
   const updateInstrumentSettings = useCallback(
@@ -16,6 +17,11 @@ export function SynthPianoEditor({ query, onChange, onRunQuery }: InstrumentEdit
 
   return (
     <>
+      <FieldRangeField
+        value={currentSettings.fieldRange}
+        onChange={(range) => updateInstrumentSettings('fieldRange', range)}
+      />
+
       <Field label="Waveform" description="Oscillator waveform">
         <Select
           options={[

@@ -57,7 +57,7 @@ export interface InstrumentEditorProps {
  * Base class for all instruments
  */
 export abstract class BaseInstrument implements Instrument {
-  EditorComponent: ComponentType<InstrumentEditorProps> = () => null;
+  abstract EditorComponent: ComponentType<InstrumentEditorProps>;
 
   protected initialized = false;
   protected settings: Record<string, any> = {};

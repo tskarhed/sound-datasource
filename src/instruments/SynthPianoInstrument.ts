@@ -8,6 +8,7 @@ import { SynthPianoEditor } from '../components/editors/SynthPianoEditor';
  * Synthesizer piano instrument with waveform selection, envelope, and filter controls
  */
 export class SynthPianoInstrument extends PianoBaseInstrument {
+  EditorComponent = SynthPianoEditor;
   private synth: Tone.Synth | null = null;
   private filter: Tone.Filter | null = null;
   private envelope: Tone.Envelope | null = null;
@@ -25,6 +26,7 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
       filterCutoff: 1000,
       filterResonance: 1,
       filterType: FilterType.Lowpass,
+      fieldRange: [21, 108],
     };
   }
 

@@ -108,8 +108,8 @@ export abstract class PianoBaseInstrument extends BaseInstrument {
     dataFrame.addField({ name: 'time', type: FieldType.time, config: {} });
 
     // Add piano fields based on field range
-    const startIndex = target.fieldRange?.[0] || MIDI_CONSTANTS.MIDI_FIELDS_START_INDEX;
-    const endIndex = target.fieldRange?.[1] || MIDI_CONSTANTS.MIDI_FIELDS_END_INDEX;
+    const startIndex = target.instrumentSettings?.fieldRange?.[0] || MIDI_CONSTANTS.MIDI_FIELDS_START_INDEX;
+    const endIndex = target.instrumentSettings?.fieldRange?.[1] || MIDI_CONSTANTS.MIDI_FIELDS_END_INDEX;
 
     for (let i = endIndex; i >= startIndex; i--) {
       dataFrame.addField({
