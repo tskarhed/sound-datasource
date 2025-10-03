@@ -42,6 +42,11 @@ export interface Instrument {
    * Update instrument settings
    */
   updateSettings(settings: Record<string, any>): void;
+
+  /**
+   * Convert MIDI note number to note name (if supported)
+   */
+  midiNoteToNoteName?(note: number): string;
 }
 
 /**
@@ -61,6 +66,7 @@ export abstract class BaseInstrument implements Instrument {
 
   protected initialized = false;
   protected settings: Record<string, any> = {};
+  private lastAudioTime = 0; // Track last audio scheduling time
 
   abstract processMidiMessageAndPublish(
     event: MIDIMessageEvent,
@@ -84,12 +90,31 @@ export abstract class BaseInstrument implements Instrument {
   }
 
   /**
-   * Ensure audio context is initialized
+   * Check if audio is ready to play - PURE CHECK ONLY
    */
-  protected async ensureAudioInitialized(): Promise<void> {
+  protected async isAudioReady(): Promise<boolean> {
     const Tone = await import('tone');
-    if (Tone.getContext().state !== 'running') {
-      await Tone.start();
+    const context = Tone.getContext();
+
+    // Only return true if context is already running
+    // DO NOT try to start it here to prevent queuing
+    return context.state === 'running';
+  }
+
+  /**
+   * Get a safe start time for audio scheduling to prevent overlaps
+   */
+  protected getSafeAudioTime(): number {
+    const Tone = require('tone');
+    const currentTime = Tone.now();
+
+    // Ensure start time is always ahead of previous start time
+    if (currentTime <= this.lastAudioTime) {
+      this.lastAudioTime += 0.001; // Add 1ms buffer
+    } else {
+      this.lastAudioTime = currentTime;
     }
+
+    return this.lastAudioTime;
   }
 }

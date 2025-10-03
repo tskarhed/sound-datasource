@@ -39,16 +39,23 @@ export class InstrumentFactory {
    * Create a new instrument instance for the specified mode
    */
   private createInstrument(mode: MidiInstrument): Instrument {
+    let instrument: Instrument;
+
     switch (mode) {
       case MidiInstrument.Piano:
-        return new PianoInstrument(this.resourceManager);
+        instrument = new PianoInstrument(this.resourceManager);
+        break;
       case MidiInstrument.Drum:
-        return new DrumInstrument(this.resourceManager);
+        instrument = new DrumInstrument(this.resourceManager);
+        break;
       case MidiInstrument.SynthPiano:
-        return new SynthPianoInstrument(this.resourceManager);
+        instrument = new SynthPianoInstrument(this.resourceManager);
+        break;
       default:
         throw new Error(`Unknown instrument mode: ${mode}`);
     }
+
+    return instrument;
   }
 
   /**

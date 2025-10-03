@@ -120,7 +120,11 @@ export class DrumInstrument extends BaseInstrument {
       }
     }
 
-    await this.ensureAudioInitialized();
+    // Only play if user has interacted and audio context is ready
+    const audioReady = await this.isAudioReady();
+    if (!audioReady) {
+      return; // Skip silently - user hasn't interacted yet
+    }
 
     // Check if player is loaded
     if (!player.loaded) {
@@ -128,22 +132,23 @@ export class DrumInstrument extends BaseInstrument {
       return;
     }
 
-    // Check audio context state
-    const Tone = await import('tone');
-    const context = Tone.getContext();
-    console.log(`🔊 Audio context state: ${context.state}`);
+    try {
+      // Set volume based on velocity (0-127 to -60dB to 0dB)
+      const Tone = await import('tone');
+      const volume = Tone.gainToDb(velocity / 127);
+      player.volume.value = volume;
 
-    // Set volume based on velocity (0-127 to -60dB to 0dB)
-    const volume = Tone.gainToDb(velocity / 127);
-    player.volume.value = volume;
+      // Get drum name for logging
+      const drumName = this.getDrumName(midiNote);
 
-    // Get sample filename and drum name for logging
-    const sampleFilename = this.getSampleForMidiNote(midiNote);
-    const drumName = this.getDrumName(midiNote);
-
-    player.start();
-    console.log(`🥁 DRUM: Played MIDI ${midiNote} with velocity ${velocity}, volume ${player.volume.value}dB`);
-    console.log(`🥁 DRUM: Sample: ${sampleFilename}, Series: ${drumName}`);
+      // Start player with safe timing
+      player.start(this.getSafeAudioTime());
+      console.log(`🥁 DRUM: Played MIDI ${midiNote} with velocity ${velocity}, volume ${player.volume.value}dB`);
+      console.log(`🥁 DRUM: Started drum: ${drumName}`);
+    } catch (audioError) {
+      console.warn(`🥁 DRUM: Audio playback failed: ${audioError}`);
+      // Continue - data will still be published
+    }
   }
 
   /**
@@ -278,26 +283,52 @@ export class DrumInstrument extends BaseInstrument {
     const [status, note, velocity] = event.data;
     const messageType = status & 0xf0;
 
-    // Handle audio playback
+    // Always publish data FIRST
+    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
+      let drumNote = note;
+
+      // Map piano note to drum if needed
+      if (!this.isDrumNoteMapped(note)) {
+        drumNote = this.mapPianoToDrum(note);
+      }
+
+      const instrumentName = this.getDrumName(drumNote);
+      const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
+      dataFrame.add({ time: Date.now(), [instrumentName]: value });
+    } else {
+      // Add empty row for non-note messages
+      dataFrame.add({ time: Date.now() });
+    }
+
+    // Then attempt audio (with absolutely no chance of affecting data flow)
     if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
       const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
 
       if (isNoteOn && velocity > 0) {
-        await this.playDrumSound(note, velocity);
+        // Audio attempt with complete isolation
+        this.playDrumSoundSafely(note, velocity);
       }
     }
+  }
 
-    // Process data for the stream
-    let drumNote = note;
+  /**
+   * Safely attempt to play drum sound without affecting data flow
+   */
+  private playDrumSoundSafely(midiNote: number, velocity: number): void {
+    // Fire and forget - catch all errors to ensure never affects main flow
+    this.playDrumSound(midiNote, velocity).catch((audioError) => {
+      // Data already published, just log the audio issue
+      console.log(`🥁 Audio attempted but user interaction was required`);
+    });
+  }
 
-    // Map piano note to drum if needed
-    if (!this.isDrumNoteMapped(note)) {
-      drumNote = this.mapPianoToDrum(note);
-    }
-
-    const instrumentName = this.getDrumName(drumNote);
-    const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
-    dataFrame.add({ time: Date.now(), [instrumentName]: value });
+  /**
+   * Convert MIDI note number to note name for drums
+   */
+  midiNoteToNoteName(midiNote: number): string {
+    // Import utility function
+    const { midiNoteToNoteName } = require('../utils/constants');
+    return midiNoteToNoteName(midiNote);
   }
 
   dispose(): void {

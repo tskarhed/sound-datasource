@@ -88,9 +88,13 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
       return;
     }
 
-    await this.ensureAudioInitialized();
-
     const noteName = this.midiNoteToNoteName(midiNote);
+
+    // Only play if user has interacted and audio context is ready
+    const audioReady = await this.isAudioReady();
+    if (!audioReady) {
+      return; // Skip silently - user hasn't interacted yet
+    }
 
     try {
       if (isNoteOn && velocity > 0) {
@@ -131,12 +135,16 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
 
         // Apply velocity scaling using base class method
         const scaledVelocity = this.scaleVelocity(velocity);
-        noteSynth.triggerAttack(noteName, undefined, scaledVelocity);
+        // Use safe timing for scheduling
+        const safeTime = this.getSafeAudioTime();
+        noteSynth.triggerAttack(noteName, safeTime, scaledVelocity);
       } else {
         // Release the specific note
         const noteSynth = this.activeNotes.get(midiNote);
         if (noteSynth) {
-          noteSynth.triggerRelease();
+          // Use safe timing for release scheduling
+          const safeTime = this.getSafeAudioTime();
+          noteSynth.triggerRelease(safeTime);
           this.activeNotes.delete(midiNote);
           // Dispose after release time
           setTimeout(() => {
@@ -152,13 +160,10 @@ export class SynthPianoInstrument extends PianoBaseInstrument {
   }
 
   protected async ensureAudioInitialized(): Promise<void> {
-    await super.ensureAudioInitialized();
-
     // Optimize audio context for better performance with multiple voices
     const Tone = await import('tone');
     const context = Tone.getContext();
     if (context && context.state === 'running') {
-      // Log audio context state for debugging
       console.log('Audio context optimized for polyphony');
     }
   }

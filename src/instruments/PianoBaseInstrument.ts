@@ -71,7 +71,7 @@ export abstract class PianoBaseInstrument extends BaseInstrument {
   /**
    * Convert MIDI note number to note name with octave
    */
-  protected midiNoteToNoteName(midiNote: number): string {
+  public midiNoteToNoteName(midiNote: number): string {
     const octave = Math.floor(midiNote / 12) - 1; // MIDI note 60 = C4
     const noteIndex = midiNote % 12;
     return NOTE_NAMES[noteIndex] + octave;
@@ -142,12 +142,8 @@ export abstract class PianoBaseInstrument extends BaseInstrument {
     const [status, note, velocity] = event.data;
     const messageType = status & 0xf0;
 
-    // Handle audio playback
+    // Always publish data FIRST
     if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
-      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
-      await this.playNote(note, velocity, isNoteOn);
-
-      // Process data for the stream
       const noteName = this.midiNoteToNoteName(note);
       const value = messageType === MIDI_CONSTANTS.NOTE_OFF || velocity === 0 ? null : velocity;
       dataFrame.add({ time: Date.now(), [noteName]: value });
@@ -155,6 +151,25 @@ export abstract class PianoBaseInstrument extends BaseInstrument {
       // Add empty row for non-note messages
       dataFrame.add({ time: Date.now() });
     }
+
+    // Then attempt audio (with absolutely no chance of affecting data flow)
+    if (messageType === MIDI_CONSTANTS.NOTE_ON || messageType === MIDI_CONSTANTS.NOTE_OFF) {
+      const isNoteOn = messageType === MIDI_CONSTANTS.NOTE_ON && velocity > 0;
+
+      // Audio attempt with complete isolation
+      this.playNoteSafely(note, velocity, isNoteOn);
+    }
+  }
+
+  /**
+   * Safely attempt to play note without affecting data flow
+   */
+  private playNoteSafely(midiNote: number, velocity: number, isNoteOn: boolean): void {
+    // Fire and forget - catch all errors to ensure never affects main flow
+    this.playNote(midiNote, velocity, isNoteOn).catch((audioError) => {
+      // Data already published, just log the audio issue
+      console.log(`🎵 Audio attempted but user interaction was required`);
+    });
   }
 
   /**

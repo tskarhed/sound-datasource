@@ -76,7 +76,7 @@ export const DRUM_SAMPLE_URLS = {
 
 // Base URLs for samples
 export const SAMPLE_BASE_URLS = {
-  PIANO: 'public/plugins/grafana-midi-datasource/static/samples/',
+  PIANO: 'https://tonejs.github.io/audio/salamander/',
   DRUMS: 'public/plugins/grafana-midi-datasource/static/samples/',
 } as const;
 

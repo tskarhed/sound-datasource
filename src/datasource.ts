@@ -24,6 +24,11 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
   private instrumentFactory: InstrumentFactory;
   private microphoneManager: MicrophoneManager;
 
+  // Track user interaction for audio context
+  private userHasInteracted = false;
+  private audioContextInitialized = false;
+  private lastAudioStartTime = 0;
+
   constructor(instanceSettings: DataSourceInstanceSettings<MyDataSourceOptions>) {
     super(instanceSettings);
     this.baseUrl = instanceSettings.url!;
@@ -33,6 +38,9 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
     this.resourceManager = new ResourceManager();
     this.instrumentFactory = new InstrumentFactory(this.resourceManager);
     this.microphoneManager = new MicrophoneManager(this.resourceManager);
+
+    // Set up global user interaction listener
+    this.setupUserInteractionListener();
   }
 
   getDefaultQuery(_: CoreApp): Partial<MyQuery> {
@@ -239,6 +247,93 @@ export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {
    */
   private isMidiSupported(): boolean {
     return 'requestMIDIAccess' in navigator;
+  }
+
+  /**
+   * Set up global user interaction listener for audio context initialization
+   */
+  private setupUserInteractionListener(): void {
+    // Listen for any user interaction events
+    const interactionEvents = ['click', 'keydown', 'touchstart', 'mousedown'];
+    const handleInteraction = async () => {
+      if (!this.userHasInteracted) {
+        this.userHasInteracted = true;
+        console.log('User interaction detected - initializing audio context...');
+
+        // Initialize audio context immediately on first interaction
+        try {
+          const Tone = await import('tone');
+          await Tone.start();
+          this.audioContextInitialized = true;
+          console.log('✅ Audio context initialized successfully');
+        } catch (error) {
+          console.warn('⚠️ Failed to initialize audio context:', error);
+        }
+
+        // Remove listeners after first interaction
+        interactionEvents.forEach((event) => {
+          document.removeEventListener(event, handleInteraction, { capture: true });
+        });
+      }
+    };
+
+    // Add listeners with capture to catch interactions early
+    interactionEvents.forEach((event) => {
+      document.addEventListener(event, handleInteraction, { capture: true });
+    });
+  }
+
+  /**
+   * Safely initialize audio context with user interaction check
+   */
+  async ensureAudioInitialized(): Promise<{ success: boolean; error?: string }> {
+    if (!this.userHasInteracted) {
+      return {
+        success: false,
+        error: 'User interaction required to play audio. Please click or press a key on the page first.',
+      };
+    }
+
+    try {
+      if (!this.audioContextInitialized) {
+        const Tone = await import('tone');
+        await Tone.start();
+        this.audioContextInitialized = true;
+        this.lastAudioStartTime = Tone.now();
+        console.log('Audio context initialized successfully');
+      }
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to initialize audio context:', error);
+      return {
+        success: false,
+        error: `Audio initialization failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  }
+
+  /**
+   * Get a safe start time for audio scheduling
+   */
+  getSafeStartTime(): number {
+    const Tone = require('tone');
+    const currentTime = Tone.now();
+
+    // Ensure start time is always ahead of previous start time
+    if (currentTime <= this.lastAudioStartTime) {
+      this.lastAudioStartTime += 0.001; // Add 1ms buffer
+    } else {
+      this.lastAudioStartTime = currentTime;
+    }
+
+    return this.lastAudioStartTime;
+  }
+
+  /**
+   * Check if user has interacted with the page (for audio permission)
+   */
+  hasUserInteracted(): boolean {
+    return this.userHasInteracted;
   }
 
   /**
